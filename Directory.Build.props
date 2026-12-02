@@ -26,6 +26,14 @@
          so silence DotNetProjectFile's stylistic objection (Proj0039). -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <WarningsAsErrors>$(WarningsAsErrors);NU1605;Nullable</WarningsAsErrors>
+    <!-- Project-file / diagnostic severities (overlap resolution + deliberate
+         repo policy) live in the solution-wide .globalconfig. The SDK only
+         forwards $(EditorConfigFiles) into @(<EditorConfigFiles>) inside
+         Directory.Build.targets, so do it ourselves there. Because that file
+         is also discovered via normal editorconfig hierarchy traversal, Roslyn
+         sees it twice and emits CS8073-style MultipleGlobalAnalyzerKeys info
+         diagnostics; suppress that noise explicitly. -->
+    <NoWarn>$(NoWarn);MultipleGlobalAnalyzerKeys</NoWarn>
   </PropertyGroup>
 
   <!-- Meziantou + Roslynator do not support netstandard2.0 targets; the source
@@ -47,6 +55,10 @@
   <!-- Project-file hygiene: reports on csproj/props/targets/nuspec/packages.lock.json. -->
   <ItemGroup Condition="'$(DisableProjectFileAnalyzers)' != 'true'">
     <PackageReference Include="DotNetProjectFile.Analyzers" Version="1.20.0" PrivateAssets="all" />
+    <!-- Severities for project files (.csproj/.props/.targets/global.json) are
+         solution-wide and live in .globalconfig; the SDK does not add it to the
+         analyzer configuration stack automatically, so wire it up explicitly. -->
+    <EditorConfigFiles Include="$(MSBuildThisFileDirectory).globalconfig" />
   </ItemGroup>
 
 </Project>

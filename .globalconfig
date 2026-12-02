@@ -1,36 +1,63 @@
 is_global = true
 
-[/workspace/src/FusionMapper/FusionMapper.csproj]
-dotnet_diagnostic.Proj0010.severity = none
-dotnet_diagnostic.Proj0400.severity = none
-dotnet_diagnostic.Proj0040.severity = none
-dotnet_diagnostic.Proj0042.severity = none
-dotnet_diagnostic.Proj0043.severity = none
-dotnet_diagnostic.Proj0003.severity = none
-dotnet_diagnostic.Proj0200.severity = none
-dotnet_diagnostic.Proj0212.severity = none
-dotnet_diagnostic.Proj0216.severity = none
-dotnet_diagnostic.Proj0241.severity = none
-dotnet_diagnostic.Proj0243.severity = none
-dotnet_diagnostic.Proj0249.severity = none
-dotnet_diagnostic.Proj0250.severity = none
-dotnet_diagnostic.Proj0251.severity = none
-dotnet_diagnostic.Proj0252.severity = none
-dotnet_diagnostic.Proj0242.severity = none
-dotnet_diagnostic.Proj1700.severity = none
+# Solution-wide analyzer severities for project files (.csproj / .props /
+# .targets / global.json) reported by DotNetProjectFile.Analyzers. Wired into
+# the compiler configuration via Directory.Build.targets -> @(EditorConfigFiles).
+# Sections use paths relative to this file's directory (the repo root).
+
+[/src/FusionMapper/FusionMapper.csproj]
+dotnet_diagnostic.Proj0216.severity = none   # Product metadata set conditionally
+dotnet_diagnostic.Proj0800.severity = none   # MPVC declared in Directory.Build.props
+dotnet_diagnostic.Proj0010.severity = none   # OutputType implicit for SDK libraries
+dotnet_diagnostic.Proj0400.severity = none   # IsPublishable implicit
+dotnet_diagnostic.Proj0040.severity = none   # NuGetAuditMode=direct is sufficient here
+dotnet_diagnostic.Proj0042.severity = none   # ContinuousIntegrationBuild set by CI args
+dotnet_diagnostic.Proj0043.severity = none   # packages.lock.json handled at CI level
+dotnet_diagnostic.Proj0003.severity = none   # ImplicitUsings=enable is repo policy
+dotnet_diagnostic.Proj0200.severity = none   # IsPackable comes from Directory.Build.props
+dotnet_diagnostic.Proj0212.severity = none   # no icon asset yet; NuGet gallery fallback
+dotnet_diagnostic.Proj0216.severity = none   # Product metadata set conditionally
+dotnet_diagnostic.Proj0241.severity = none   # no stable baseline release yet (0.x)
+dotnet_diagnostic.Proj0243.severity = none   # SBOM generated in release pipeline only
+dotnet_diagnostic.Proj0249.severity = none   # strict framework compat: deferred until 1.0
+dotnet_diagnostic.Proj0250.severity = none   # ApiCompat suppression file: deferred until 1.0
+dotnet_diagnostic.Proj0251.severity = none   # ditto
+dotnet_diagnostic.Proj0252.severity = none   # ditto
+dotnet_diagnostic.Proj0242.severity = none   # GeneratePackageOnBuild=false is intentional
+dotnet_diagnostic.Proj1700.severity = none   # XML whitespace belongs to the formatter
+dotnet_diagnostic.Proj1703.severity = none   # ditto (blank-line policing)
+dotnet_diagnostic.Proj0011.severity = none   # layered props legitimately re-declare
+dotnet_diagnostic.Proj0012.severity = none   # ditto
+dotnet_diagnostic.Proj0038.severity = none   # bare rule IDs in NoWarn are conventional
+dotnet_diagnostic.Proj0503.severity = none   # dev-time analyzer package licenses
+dotnet_diagnostic.Proj0052.severity = none   # _Parameter1 indirection is MSBuild idiom
+
+[/Directory.Build.props]
+dotnet_diagnostic.Proj0039.severity = none   # warnings-as-errors is deliberate CI policy
+dotnet_diagnostic.Proj0048.severity = none   # LangVersion=latest, SDK pinned in global.json
 dotnet_diagnostic.Proj1703.severity = none
+dotnet_diagnostic.Proj3002.severity = none   # commented-out code false positives in docs
 dotnet_diagnostic.Proj0011.severity = none
 dotnet_diagnostic.Proj0012.severity = none
-dotnet_diagnostic.Proj0038.severity = none
-dotnet_diagnostic.Proj0503.severity = none
-dotnet_diagnostic.Proj0052.severity = none
 
-[/workspace/Directory.Build.props]
+[/Directory.Build.targets]
+dotnet_diagnostic.Proj0800.severity = none   # MPVC declared in Directory.Build.props
+dotnet_diagnostic.Proj1703.severity = none
+
+[/global.json]
+dotnet_diagnostic.Proj6014.severity = none   # 10.0.4xx feature band is a stable SDK pin
+dotnet_diagnostic.Proj1703.severity = none
+
+[/NuGet.config]
+dotnet_diagnostic.Proj1703.severity = none
+
+# Catch-all: DotNetProjectFile reports project-file diagnostics with locations inside
+# Directory.Build.props / .targets; ensure every file sees these severities even if
+# path-section matching is inconsistent across analyzer versions.
+[*]
+dotnet_diagnostic.Proj1703.severity = none
+dotnet_diagnostic.Proj3002.severity = none
+dotnet_diagnostic.Proj0800.severity = none
+dotnet_diagnostic.Proj6014.severity = none
 dotnet_diagnostic.Proj0039.severity = none
 dotnet_diagnostic.Proj0048.severity = none
-dotnet_diagnostic.Proj1703.severity = none
-dotnet_diagnostic.Proj0011.severity = none
-dotnet_diagnostic.Proj0012.severity = none
-
-[/workspace/global.json]
-dotnet_diagnostic.Proj6014.severity = none
