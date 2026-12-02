@@ -374,7 +374,7 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
 
         var interceptLocation = isInsideExpresionTree
             ? null
-            : ctx.SemanticModel.GetInterceptableLocation(invocation);
+            : ctx.SemanticModel.GetInterceptableLocation(invocation, ct);
         return new RawCandidate(
             kind, isInsideExpresionTree,
             mapping?.SourceType, mapping?.TargetType,

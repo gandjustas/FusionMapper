@@ -3,9 +3,12 @@ using System.Runtime.CompilerServices;
 
 namespace FusionMapper.SourceGenerator;
 
-/// <summary>
-/// Polyfill for .NET 6 HashCode  
-/// </summary>
+// Polyfill for .NET 6 HashCode (upstream: dotnet/runtime). Intentionally NOT
+// equatable and throws from GetHashCode/Equals — see the design notes near the
+// bottom of this file. The CA rules below describe normal value-type guidance
+// that does not apply to this builder-pattern struct.
+#pragma warning disable CA1066  // implement IEquatable when overriding Equals
+#pragma warning disable CA1065  // GetHashCode/Equals must throw: by design
 internal struct HashCode
 {
     private static readonly uint s_seed = GenerateGlobalSeed();
@@ -21,6 +24,7 @@ internal struct HashCode
     private uint _length;
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("MicrosoftCodeAnalysisCorrectness", "RS1035:Do not use APIs banned for analyzers", Justification = "Static method")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Hash seed only; not a security boundary.")]
     private static uint GenerateGlobalSeed()
     {
         var buffer = new byte[sizeof(uint)];
@@ -369,12 +373,17 @@ internal struct HashCode
 
     [Obsolete("HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1065:GetHashCode should not raise exceptions", Justification = "By design: see comments above.")]
     public override int GetHashCode() => throw new NotSupportedException("Hash code not supported");
 
     [Obsolete("HashCode is a mutable struct and should not be compared with other HashCodes.", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
+#pragma warning disable CA1066  // by design: equality is intentionally unsupported (see comments above)
     public override bool Equals(object? obj) => throw new NotSupportedException("Equality not supported");
+#pragma warning restore CA1066
 #pragma warning restore 0809
+#pragma warning restore CA1065
+#pragma warning restore CA1066
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint RotateLeft(uint value, int offset)

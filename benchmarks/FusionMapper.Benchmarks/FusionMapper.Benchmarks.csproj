@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -9,6 +9,10 @@
     <EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>
     <InterceptorsPreviewNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsPreviewNamespaces);FusionMapper.SourceGenerator</InterceptorsPreviewNamespaces>
     <InterceptorsNamespaces  Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsNamespaces);FusionMapper.SourceGenerator</InterceptorsNamespaces>
+    <!-- Benchmark-only: AutoMapper is pinned to the version used in published comparisons.
+         It carries NU1903 advisories (GHSA-6vhm-j9h7-f9gh, GHSA-gpwp-5797-mjff) that are
+         irrelevant here: dev-time tool, no untrusted input, never shipped/serviced. -->
+    <NoWarn>$(NoWarn);NU1903;NU1902;NU1901</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -151,17 +151,34 @@ static class MappingBuilder
 
         if (CanBeNull(targetType) && targetNullability != NullabilityState.NotNull)
         {
-            Expression nullBranch = createNew is not null
-                ? EnsureType(createNew, targetType)!
-                : requireExistingMapping
-                    ? ThrowNothingMapped(source.Type, targetType)
-                    : Expression.Default(targetType);
+            // NOTE: nested ternaries extracted to locals for readability (S3358).
+            Expression nullBranch;
+            if (createNew is not null)
+            {
+                nullBranch = EnsureType(createNew, targetType)!;
+            }
+            else if (requireExistingMapping)
+            {
+                nullBranch = ThrowNothingMapped(source.Type, targetType);
+            }
+            else
+            {
+                nullBranch = Expression.Default(targetType);
+            }
 
-            Expression nonNullBranch = existingMapping is not null
-                ? EnsureType(existingMapping, targetType)!
-                : requireExistingMapping
-                    ? ThrowNothingMapped(source.Type, targetType)
-                    : target;
+            Expression nonNullBranch;
+            if (existingMapping is not null)
+            {
+                nonNullBranch = EnsureType(existingMapping, targetType)!;
+            }
+            else if (requireExistingMapping)
+            {
+                nonNullBranch = ThrowNothingMapped(source.Type, targetType);
+            }
+            else
+            {
+                nonNullBranch = target;
+            }
 
             return Expression.Condition(
                 Expression.Equal(target, Expression.Constant(null, targetType)),
@@ -643,9 +660,9 @@ static class MappingBuilder
         if (method is not null)
             return method;
 
-        return type
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .FirstOrDefault(m =>
+        return Array.Find(
+            type.GetMethods(BindingFlags.Public | BindingFlags.Instance),
+            m =>
                 m.Name == nameof(List<>.AddRange) &&
                 m.GetParameters().Length == 1 &&
                 m.GetParameters()[0].ParameterType.IsAssignableFrom(enumerableType));
@@ -663,9 +680,9 @@ static class MappingBuilder
         if (method is not null)
             return method;
 
-        return type
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .FirstOrDefault(m =>
+        return Array.Find(
+            type.GetMethods(BindingFlags.Public | BindingFlags.Instance),
+            m =>
                 m.Name == nameof(ICollection<>.Add) &&
                 m.GetParameters().Length == 1 &&
                 m.GetParameters()[0].ParameterType.IsAssignableFrom(elementType));
@@ -848,7 +865,7 @@ static class MappingBuilder
                     .GetParameters()
                     .Select(p => (p.Name!, p.ParameterType));
             unassigned = [.. needToAssign.ExceptBy(args, m => (m.Name, GetMemberType(m)), MemberComparer.Instance).Select(p => p.Name)];
-            if (ex.Constructor!.GetCustomAttribute<SetsRequiredMembersAttribute>() is { } || unassigned.Length == 0)
+            if (ex.Constructor!.GetCustomAttribute<SetsRequiredMembersAttribute>() is not null || unassigned.Length == 0)
             {
                 return Expression.MemberInit(ex, bindings.ExceptBy(args, m => (m.Member.Name, GetMemberType(m.Member)), MemberComparer.Instance));
             }

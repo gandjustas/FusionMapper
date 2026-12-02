@@ -267,7 +267,7 @@ class MappingBuilder(Compilation compilation)
                 "none of the source members could be matched to the target.");
         }
 
-        var requiredMembers = GetRequiredMemberNames(target).ToImmutableArray();
+        var requiredMembers = GetRequiredMemberNames(target);
 
         var constructor = SelectConstructor(
             source,
@@ -1821,8 +1821,12 @@ class MappingBuilder(Compilation compilation)
     }
 }
 
+// Internal generator-failure exceptions: never surfaced to library consumers,
+// so the CA1032 ctor-quad / CA1064 visibility guidance does not apply.
+#pragma warning disable CA1032, CA1064
 internal sealed class RecursiveMappingGenerationException(string message) : MappingGenerationException(message) { }
 
 internal class MappingGenerationException(string message) : Exception(message) { }
 internal sealed class NoSuitableConstructorException(string message): MappingGenerationException(message) { }
+#pragma warning restore CA1032, CA1064
 

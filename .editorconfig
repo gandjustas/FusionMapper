@@ -181,30 +181,19 @@ dotnet_diagnostic.CA1852.severity = warning     # seal internal types — KEEP O
 dotnet_diagnostic.CA2007.severity = none        # ConfigureAwait — matches MA0006 policy
 dotnet_diagnostic.CA2016.severity = warning     # forward CancellationToken — KEEP ON
 
-# ---------------------------------------------------------------------------
-# DotNetProjectFile: overlaps with Sonar project-file rules — Sonar loses.
-# Proj???? ids are the package's own; Sxxxx ones emitted against project files
-# are silenced in favor of Proj equivalents... except where user asked the
-# reverse: project-file analyzers are LAST in priority, so overlapping Sonar
-# rules stay ON and the Proj duplicates below go OFF.
-# ---------------------------------------------------------------------------
-[*.csproj]
-# S3990 (assemblies must be strongly named) duplicates Proj1701 — but Sonar is
-# higher priority than DotNetProjectFile, so silence the Proj rule instead.
-dotnet_diagnostic.Proj1701.severity = none
-# Metadata/description checks exist in both stacks; keep Sonar's.
-dotnet_diagnostic.Pro3001.severity = none
-dotnet_diagnostic.Pro3002.severity = none
+# CA1508 (avoid dead-code) misanalyzes Roslyn symbol-name comparisons against
+# const strings as always-false; the checks below are live code. Silence repo-wide.
+dotnet_diagnostic.CA1508.severity = none
 
+# Documentation policy: XML docs enforced on the shipping library only via its
+# own GenerateDocumentationFile; generator internals & tests skip CS1591.
+dotnet_diagnostic.CS1591.severity = suggestion
 
 # ---------------------------------------------------------------------------
-# Deliberate repo policy vs DotNetProjectFile opinions (analyzers are last in
-# priority, but these specific rules contradict an explicit maintainer choice).
+# DotNetProjectFile.Analyzers — applies to project files (.csproj, .props,
+# .targets, .nuspec, global.json, NuGet.config), NOT to [*.cs] sections, so
+# these severities live in their own [*] glob at the end of this file.
 # ---------------------------------------------------------------------------
-# Warnings-as-errors is our CI policy; Proj0039's "bad practice" opinion is rejected.
-dotnet_diagnostic.Proj0039.severity = none
-# Third-party analyzer packages are dev-time only; their licenses are accepted here.
-dotnet_diagnostic.Proj0503.severity = none
 
 # Generated source files: never lint what the generator emits.
 [*/*.g.cs]
@@ -212,3 +201,40 @@ generated_code = true
 
 [*{obj,bin}/**]
 DotNetProjectFile.Analyzers = false
+
+[*]
+# Overlaps with Sonar project-file rules: Sonar is higher priority, Proj dupes off.
+dotnet_diagnostic.Proj1701.severity = none  # strong-name check: Sonar S3990 owns it
+dotnet_diagnostic.Pro3001.severity = none   # metadata check: Sonar equivalent wins
+dotnet_diagnostic.Pro3002.severity = none   # description check: Sonar equivalent wins
+
+# Deliberate repo policy vs DotNetProjectFile opinions (analyzers are last in
+# priority, but these specific rules contradict an explicit maintainer choice).
+# Warnings-as-errors is our CI policy; Proj0039's "bad practice" opinion is rejected.
+dotnet_diagnostic.Proj0039.severity = none
+# Third-party analyzer packages are dev-time only; their licenses are accepted here.
+dotnet_diagnostic.Proj0503.severity = none
+# SDK-style projects: OutputType/IsPublishable are implicit; no need to spell out.
+dotnet_diagnostic.Proj0010.severity = none
+dotnet_diagnostic.Proj0400.severity = none
+# LangVersion=latest is deliberate (repo pins the SDK via global.json instead).
+dotnet_diagnostic.Proj0048.severity = none
+# Implicit usings are enabled repo-wide by design.
+dotnet_diagnostic.Proj0003.severity = none
+# NuGetAudit default (direct) is sufficient; transitive audit is noisy for analyzer-only deps.
+dotnet_diagnostic.Proj0040.severity = none
+# RestorePackagesWithLockFile / ContinuousIntegrationBuild are CI-level concerns,
+# handled by workflow args rather than hardcoded into every csproj.
+dotnet_diagnostic.Proj0043.severity = none
+dotnet_diagnostic.Proj0042.severity = none
+# _Parameter1 indirection for AssemblyAttribute is the documented MSBuild idiom.
+dotnet_diagnostic.Proj0052.severity = none
+# Whitespace policing of XML project files belongs to the formatter, not an analyzer.
+dotnet_diagnostic.Proj1700.severity = none
+dotnet_diagnostic.Proj1703.severity = none
+# Duplicate-property detection across props files fights layered configuration.
+dotnet_diagnostic.Proj0012.severity = none
+# Bare rule IDs in NoWarn are conventional; prefix noise not worth it.
+dotnet_diagnostic.Proj0038.severity = none
+# We pin the SDK feature band (10.0.4xx) which the rule reads as non-stable.
+dotnet_diagnostic.Proj6014.severity = none
