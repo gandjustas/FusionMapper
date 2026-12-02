@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -43,13 +44,13 @@ public class GeneratorRegressionTests
         var sb = new System.Text.StringBuilder();
         for (var i = 1; i < depth; i++)
         {
-            sb.AppendLine($"class A{i} {{ public A{i + 1} Next; public int X{i}; }}");
-            sb.AppendLine($"class AT{i} {{ public AT{i + 1} Next; public int X{i}; }}");
-            sb.AppendLine($"class B{i} {{ public B{i + 1} Next; public int X{i}; }}");
-            sb.AppendLine($"class BT{i} {{ public BT{i + 1} Next; public int X{i}; }}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"class A{i} {{ public A{i + 1} Next; public int X{i}; }}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"class AT{i} {{ public AT{i + 1} Next; public int X{i}; }}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"class B{i} {{ public B{i + 1} Next; public int X{i}; }}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"class BT{i} {{ public BT{i + 1} Next; public int X{i}; }}");
         }
-        sb.AppendLine($"class A{depth} {{ public int X{depth}; }} class AT{depth} {{ public int X{depth}; }}");
-        sb.AppendLine($"class B{depth} {{ public int X{depth}; }} class BT{depth} {{ public int X{depth}; }}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"class A{depth} {{ public int X{depth}; }} class AT{depth} {{ public int X{depth}; }}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"class B{depth} {{ public int X{depth}; }} class BT{depth} {{ public int X{depth}; }}");
 
         var compilation = CreateCompilation(sb.ToString());
         var builder = new MappingBuilder(compilation);
@@ -73,7 +74,7 @@ public class GeneratorRegressionTests
                 catch { Interlocked.Increment(ref failures); }
             });
 
-            await Task.WhenAll(t1, t2);
+            await Task.WhenAll(t1, t2).ConfigureAwait(false);
         }
 
         await Assert.That(failures).IsEqualTo(0);
@@ -137,10 +138,9 @@ public class GeneratorRegressionTests
             .RunGenerators(CreateCompilation(sources))
             .GetRunResult();
 
-        var mappers = runResult.GeneratedTrees
-            .First(t => t.FilePath.EndsWith("FusionMapper.g.cs"))
-            .GetText()
-            .ToString();
+        var mapperTree = runResult.GeneratedTrees
+            .First(t => t.FilePath.EndsWith("FusionMapper.g.cs", StringComparison.Ordinal));
+        var mappers = (await mapperTree.GetTextAsync().ConfigureAwait(false)).ToString();
 
         await Assert.That(mappers).Contains("ParseEnum");
         await Assert.That(mappers).DoesNotContain("Enum.Parse");
@@ -171,10 +171,9 @@ public class GeneratorRegressionTests
             .RunGenerators(CreateCompilation(sources))
             .GetRunResult();
 
-        var mappers = runResult.GeneratedTrees
-            .First(t => t.FilePath.EndsWith("FusionMapper.g.cs"))
-            .GetText()
-            .ToString();
+        var mapperTree = runResult.GeneratedTrees
+            .First(t => t.FilePath.EndsWith("FusionMapper.g.cs", StringComparison.Ordinal));
+        var mappers = (await mapperTree.GetTextAsync().ConfigureAwait(false)).ToString();
 
         await Assert.That(mappers).Contains("?? throw");
         await Assert.That(mappers).DoesNotContain(")!");

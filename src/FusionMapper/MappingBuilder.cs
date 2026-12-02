@@ -848,7 +848,7 @@ static class MappingBuilder
                     .GetParameters()
                     .Select(p => (p.Name!, p.ParameterType));
             unassigned = [.. needToAssign.ExceptBy(args, m => (m.Name, GetMemberType(m)), MemberComparer.Instance).Select(p => p.Name)];
-            if (ex.Constructor!.GetCustomAttribute<SetsRequiredMembersAttribute>() is { } || unassigned.Length == 0)
+            if (ex.Constructor.GetCustomAttribute<SetsRequiredMembersAttribute>() is { } || unassigned.Length == 0)
             {
                 return Expression.MemberInit(ex, bindings.ExceptBy(args, m => (m.Member.Name, GetMemberType(m.Member)), MemberComparer.Instance));
             }

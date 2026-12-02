@@ -1,39 +1,41 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
-	<PropertyGroup>
-		<ImplicitUsings>enable</ImplicitUsings>
-		<Nullable>enable</Nullable>
-		<OutputType>Exe</OutputType>
-		<TargetFramework>net10.0</TargetFramework>
-		<LangVersion>latest</LangVersion>
-		<WarningsAsErrors>$(WarningsAsErrors);NU1605;Nullable</WarningsAsErrors>
-		<EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
-		<ReportAnalyzer>true</ReportAnalyzer>		
-		
-		
-		<EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>
-		<InterceptorsPreviewNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsPreviewNamespaces);FusionMapper.SourceGenerator</InterceptorsPreviewNamespaces>
-		<InterceptorsNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsNamespaces);FusionMapper.SourceGenerator</InterceptorsNamespaces>
-	</PropertyGroup>
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <IsTestProject>true</IsTestProject>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1605;Nullable</WarningsAsErrors>
+    <!-- In runtime-fallback mode (interceptors off) the generator downgrades FMAP001/FMAP002
+         to warnings; the tests intentionally exercise those runtime failure paths. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);FMAP001;FMAP002</WarningsNotAsErrors>
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+    <ReportAnalyzer>true</ReportAnalyzer>
+    <EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>
+    <InterceptorsPreviewNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsPreviewNamespaces);FusionMapper.SourceGenerator</InterceptorsPreviewNamespaces>
+    <InterceptorsNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsNamespaces);FusionMapper.SourceGenerator</InterceptorsNamespaces>
+  </PropertyGroup>
 
-	<ItemGroup>
-		<PackageReference Include="TUnit" Version="1.*" />
-	</ItemGroup>
+  <PropertyGroup Condition="'$(EnableFusionMapperInterceptor)' == 'true'">
+    <DefineConstants Condition="'$(DefineConstants)' != ''">$(DefineConstants);FUSION_MAPPER_SOURCE_GENERATOR</DefineConstants>
+    <DefineConstants Condition="'$(DefineConstants)' == ''">FUSION_MAPPER_SOURCE_GENERATOR</DefineConstants>
+  </PropertyGroup>
 
-	<ItemGroup>
-		<ProjectReference Include="..\..\src\FusionMapper\FusionMapper.csproj" />
-	</ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="TUnit" Version="1.*" />
+  </ItemGroup>
 
-	<ItemGroup>
-		<ProjectReference Include="..\..\src\FusionMapper.SourceGenerator\FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-	</ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/FusionMapper/FusionMapper.csproj" />
+    <ProjectReference Include="../../src/FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
 
-	<ItemGroup>
-    	<CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
-  	</ItemGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
+  </ItemGroup>
 
-	<PropertyGroup Condition="'$(EnableFusionMapperInterceptor)' == 'true'">
-		<DefineConstants Condition="'$(DefineConstants)' != ''">$(DefineConstants);FUSION_MAPPER_SOURCE_GENERATOR</DefineConstants>
-		<DefineConstants Condition="'$(DefineConstants)' == ''">FUSION_MAPPER_SOURCE_GENERATOR</DefineConstants>
-	</PropertyGroup>
 </Project>

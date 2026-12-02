@@ -1,0 +1,35 @@
+<Project>
+
+  <PropertyGroup>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!--
+    Meziantou.Analyzer is pinned to the Roslyn compiler shipped with the SDK:
+    - .NET 8/9 SDK (Roslyn 4.x): 2.0.302 (last release bundling roslyn4.x analyzers)
+    - .NET 10+ SDK (Roslyn 5.x): 3.0.344 (bundles roslyn5.0+ analyzers only)
+  -->
+  <PropertyGroup>
+    <_SdkMajorVersion>$([System.String]::Copy('$(NETCoreSdkVersion)').Split('.')[0])</_SdkMajorVersion>
+    <MeziantouAnalyzerVersion Condition="'$(_SdkMajorVersion)' != '' AND $(_SdkMajorVersion) &lt; 10">2.0.302</MeziantouAnalyzerVersion>
+    <MeziantouAnalyzerVersion Condition="'$(MeziantouAnalyzerVersion)' == ''">3.0.344</MeziantouAnalyzerVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DotNetProjectFile.Analyzers" Version="1.20.0" PrivateAssets="all" />
+    <PackageReference Include="Meziantou.Analyzer" Version="$(MeziantouAnalyzerVersion)" PrivateAssets="all" />
+    <PackageReference Include="Roslynator.Analyzers" Version="5.0.1" PrivateAssets="all" />
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.37.0.15768" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ThirdPartyLicense Include="SonarAnalyzer.CSharp" Hash="IBM9yngU7omFyJOMSFSy0w" />
+  </ItemGroup>
+
+</Project>

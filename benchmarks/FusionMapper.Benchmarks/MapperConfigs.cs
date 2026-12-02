@@ -1,6 +1,8 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Mapster;
 using Microsoft.Extensions.Logging.Abstractions;
+
+namespace FusionMapper.Benchmarks;
 
 // --- AutoMapper ---
 public class AutoMapperProfile : Profile

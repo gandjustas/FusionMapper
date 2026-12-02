@@ -30,8 +30,8 @@ public class UnmappedMembersDiagnosticsTests
 
         var warning = diagnostics.FirstOrDefault(d => d.Id == "FMAP005");
         await Assert.That(warning).IsNotNull();
-        await Assert.That(warning!.GetMessage()).Contains("Target");
-        await Assert.That(warning!.GetMessage()).Contains("Description");
+        await Assert.That(warning.GetMessage()).Contains("Target");
+        await Assert.That(warning.GetMessage()).Contains("Description");
     }
 
     [Test]

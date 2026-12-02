@@ -1,8 +1,10 @@
-﻿using AutoMapper;
+using AutoMapper;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Order;
 using FusionMapper;
 using Mapster;
+
+namespace FusionMapper.Benchmarks;
 
 [MemoryDiagnoser]
 [Orderer(SummaryOrderPolicy.FastestToSlowest)]

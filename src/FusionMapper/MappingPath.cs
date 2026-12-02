@@ -1,4 +1,4 @@
-﻿namespace FusionMapper;
+namespace FusionMapper;
 
 sealed class MappingPath
 {

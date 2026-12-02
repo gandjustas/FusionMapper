@@ -1,4 +1,6 @@
-﻿// --- Модели для бенчмарка ---
+namespace FusionMapper.Benchmarks;
+
+// --- Модели для бенчмарка ---
 public class SimpleSource
 {
     public int Id { get; set; }

@@ -1,4 +1,7 @@
-﻿using System.Collections.Immutable;
+// Cohesive helper types intentionally grouped in a single file.
+#pragma warning disable MA0048
+
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 

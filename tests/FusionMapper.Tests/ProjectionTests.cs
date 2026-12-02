@@ -61,8 +61,6 @@ public class ProjectionTests
             .To<RecordTarget>()
             .ToList();
 
-        var r1 = global::System.Linq.Queryable.Select<global::FusionMapper.Tests.RecordSource, global::FusionMapper.Tests.RecordTarget>(source, (source => new global::FusionMapper.Tests.RecordTarget(source.Name, source.Value) { Name = source.Name, Value = source.Value }));
-
         await Assert.That(result.Count).IsEqualTo(1);
         await Assert.That(result[0].Name).IsEqualTo("A");
         await Assert.That(result[0].Value).IsEqualTo(1);

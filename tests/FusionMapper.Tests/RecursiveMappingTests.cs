@@ -1,5 +1,7 @@
 namespace FusionMapper.Tests;
 
+// Instance test methods exist only in the runtime-fallback build (without FUSION_MAPPER_SOURCE_GENERATOR).
+#pragma warning disable RCS1102
 public class RecursiveMappingTests
 {
 

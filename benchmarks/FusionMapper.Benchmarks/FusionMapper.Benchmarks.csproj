@@ -1,29 +1,35 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
-	<PropertyGroup>
-		<OutputType>Exe</OutputType>
-		<TargetFramework>net10.0</TargetFramework>
-		<ImplicitUsings>enable</ImplicitUsings>
-		<Nullable>enable</Nullable>
-		<IsPackable>false</IsPackable>
-		<EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>
-		<InterceptorsPreviewNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsPreviewNamespaces);FusionMapper.SourceGenerator</InterceptorsPreviewNamespaces>
-		<InterceptorsNamespaces  Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsNamespaces);FusionMapper.SourceGenerator</InterceptorsNamespaces>
-	</PropertyGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>true</IsPublishable>
+    <EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>
+    <InterceptorsPreviewNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsPreviewNamespaces);FusionMapper.SourceGenerator</InterceptorsPreviewNamespaces>
+    <InterceptorsNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsNamespaces);FusionMapper.SourceGenerator</InterceptorsNamespaces>
+  </PropertyGroup>
 
-	<ItemGroup>
-		<CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
-	</ItemGroup>	
-	
-	<ItemGroup>
-		<PackageReference Include="AutoMapper" Version="16.2.0" />
-		<PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
-		<PackageReference Include="Mapster" Version="10.0.11" />
-		<PackageReference Include="Riok.Mapperly" Version="4.3.1" />
-	</ItemGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
+  </ItemGroup>
 
-	<ItemGroup>
-		<ProjectReference Include="..\..\src\FusionMapper\FusionMapper.csproj" />
-		<ProjectReference Include="..\..\src\FusionMapper.SourceGenerator\FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-	</ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="AutoMapper" Version="16.3.0" />
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageReference Include="Mapster" Version="10.0.11" />
+    <PackageReference Include="Riok.Mapperly" Version="4.3.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/FusionMapper/FusionMapper.csproj" />
+    <ProjectReference Include="../../src/FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ThirdPartyLicense Include="AutoMapper" Hash="0qsaDjV7eYRFllf7wbTA7Q" />
+  </ItemGroup>
+
 </Project>

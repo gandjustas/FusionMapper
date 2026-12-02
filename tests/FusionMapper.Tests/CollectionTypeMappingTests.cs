@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 
 namespace FusionMapper.Tests;
 
@@ -77,12 +77,12 @@ public class CollectionTypeMappingTests
     // Маппинг словаря (если поддерживается)
     internal class SourceWithDictionary
     {
-        public Dictionary<string, int> Values { get; set; } = [];
+        public Dictionary<string, int> Values { get; set; } = new(StringComparer.Ordinal);
     }
 
     internal class TargetWithDictionary
     {
-        public Dictionary<string, int> Values { get; set; } = [];
+        public Dictionary<string, int> Values { get; set; } = new(StringComparer.Ordinal);
     }
 
     [Test]

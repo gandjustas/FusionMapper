@@ -16,7 +16,10 @@ public class SilentDataLossTests
 
     internal class BadAddCollection
     {
-        public void Add(string s) { }
+        public void Add(string s)
+        {
+            // Intentionally empty: the fixture only needs an Add with an incompatible parameter type.
+        }
     }
 
     internal class SourceWithLines
@@ -89,6 +92,8 @@ public class SilentDataLossTests
         await Assert.That(result).IsNotNull();
     }
 
+    // Intentionally empty: the fixtures verify mapping between member-less types.
+#pragma warning disable S2094
     internal class EmptySource
     {
     }
@@ -96,4 +101,5 @@ public class SilentDataLossTests
     internal class EmptyTarget
     {
     }
+#pragma warning restore S2094
 }

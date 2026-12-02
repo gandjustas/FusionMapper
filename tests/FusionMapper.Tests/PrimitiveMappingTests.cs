@@ -61,7 +61,7 @@ public class PrimitiveMappingTests
     [Test]
     public async Task Map_DateTime_To_DateTime()
     {
-        var date = new DateTime(2025, 1, 15, 10, 30, 0);
+        var date = new DateTime(2025, 1, 15, 10, 30, 0, DateTimeKind.Utc);
         await Assert.That(date.Map().To<DateTime>()).IsEqualTo(date);
     }
 

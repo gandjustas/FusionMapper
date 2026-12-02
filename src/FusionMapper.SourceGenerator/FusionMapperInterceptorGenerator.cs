@@ -1,4 +1,5 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -92,7 +93,7 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                     var majorSeparator = versionPart.IndexOf('.');
                     var majorPart = majorSeparator >= 0 ? versionPart[..majorSeparator] : versionPart;
 
-                    if (int.TryParse(majorPart, out var version))
+                    if (int.TryParse(majorPart, NumberStyles.Integer, CultureInfo.InvariantCulture, out var version))
                     {
                         return version;
                     }
@@ -374,7 +375,7 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
 
         var interceptLocation = isInsideExpresionTree
             ? null
-            : ctx.SemanticModel.GetInterceptableLocation(invocation);
+            : ctx.SemanticModel.GetInterceptableLocation(invocation, ct);
         return new RawCandidate(
             kind, isInsideExpresionTree,
             mapping?.SourceType, mapping?.TargetType,

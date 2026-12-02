@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 
 namespace FusionMapper.Tests;
@@ -893,20 +893,26 @@ public class CoverageGapTests
         public string Title { get; set; } = string.Empty;
     }
 
+    // Public fields are intentional: these fixtures verify field mapping.
+#pragma warning disable S1104
     public class RequiredFieldTarget
     {
         public required string Name;
     }
+#pragma warning restore S1104
 
     public class TargetFieldSource
     {
         public string Name { get; set; } = string.Empty;
     }
 
+    // Public fields are intentional: these fixtures verify field mapping.
+#pragma warning disable S1104
     public class TargetFieldTarget
     {
         public string Name = string.Empty;
     }
+#pragma warning restore S1104
 
     public class ReadOnlyFieldInnerSource
     {

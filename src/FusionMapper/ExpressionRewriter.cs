@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Linq.Expressions;
 
 namespace FusionMapper;
@@ -95,7 +95,7 @@ public sealed class ExpressionRewriter : ExpressionVisitor
         Type sourceType,
         Type targetType)
     {
-        var lambda = cache.GetOrAdd((sourceType, targetType), key => MappingBuilder.BuildCreationLambda(key.Source, key.Target)); ;
+        var lambda = cache.GetOrAdd((sourceType, targetType), key => MappingBuilder.BuildCreationLambda(key.Source, key.Target));
         var expectedQueryableType = typeof(IQueryable<>).MakeGenericType(sourceType);
 
         if (!expectedQueryableType.IsAssignableFrom(queryExpression.Type))

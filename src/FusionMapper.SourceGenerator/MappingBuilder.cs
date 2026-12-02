@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.CodeAnalysis;
@@ -382,7 +382,7 @@ class MappingBuilder(Compilation compilation)
             candidates.Add(new SelectedConstructor
             {
                 Arguments = [],
-                AssignedMemberNames = []
+                AssignedMemberNames = ImmutableHashSet.Create<string>(StringComparer.OrdinalIgnoreCase)
             });
         }
 
@@ -1820,9 +1820,4 @@ class MappingBuilder(Compilation compilation)
         }
     }
 }
-
-internal sealed class RecursiveMappingGenerationException(string message) : MappingGenerationException(message) { }
-
-internal class MappingGenerationException(string message) : Exception(message) { }
-internal sealed class NoSuitableConstructorException(string message): MappingGenerationException(message) { }
 

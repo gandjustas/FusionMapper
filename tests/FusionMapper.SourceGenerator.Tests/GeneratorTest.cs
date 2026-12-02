@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Immutable;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
@@ -18,7 +18,7 @@ public class GeneratorTest
 
         var manifestEmbeddedProvider = new ManifestEmbeddedFileProvider(typeof(GeneratorTest).Assembly);
         var files = manifestEmbeddedProvider.GetDirectoryContents("/")
-                                                   .Where(f => f.Name.EndsWith(".cs"))
+                                                   .Where(f => f.Name.EndsWith(".cs", StringComparison.Ordinal))
                                                    .Select(f => f.CreateReadStream())
                                                    .Select(s => new StreamReader(s).ReadToEnd());
         var compilation = CreateCompilation(files);
@@ -27,7 +27,7 @@ public class GeneratorTest
 
         var generator = new FusionMapperInterceptorGenerator();
 
-        await IsGeneratorCachingStages(generator, compilation, new OptionsProvider(), trackingNames);
+        await IsGeneratorCachingStages(generator, compilation, new OptionsProvider(), trackingNames).ConfigureAwait(false);
     }
 
     private static async Task IsGeneratorCachingStages(IIncrementalGenerator generator, CSharpCompilation compilation, AnalyzerConfigOptionsProvider optionsProvider, params IEnumerable<string> trackingNames)
@@ -57,7 +57,7 @@ public class GeneratorTest
             await Assert.That(steps1).ContainsKey(tn);
             await Assert.That(steps2).ContainsKey(tn);
             // Assert that both runs produced the same outputs
-            await AssertEqual(steps1[tn], steps2[tn], tn);
+            await AssertEqual(steps1[tn], steps2[tn], tn).ConfigureAwait(false);
         }
     }
 
@@ -109,8 +109,8 @@ public class GeneratorTest
         => runResult
                 .Results[0] // We're only running a single generator, so this is safe
                 .TrackedSteps // Get the pipeline outputs
-                .Where(step => trackingNames.Contains(step.Key)) // filter to known steps
-                .ToDictionary(x => x.Key, x => x.Value); // Convert to a dictionary
+                .Where(step => trackingNames.Contains(step.Key, StringComparer.Ordinal)) // filter to known steps
+                .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal); // Convert to a dictionary
 
 
     private static async Task AssertEqual(
@@ -130,7 +130,7 @@ public class GeneratorTest
             IEnumerable<object> outputs2 = runStep2.Outputs.Select(x => x.Value);
 
             await Assert.That(outputs1)
-                        .IsEquivalentTo(outputs2, CollectionOrdering.Matching)  
+                        .IsEquivalentTo(outputs2, CollectionOrdering.Matching)
                         .Using(EqualityComparer<object>.Default)
                         .Because($"{stepName} should produce cacheable outputs");
 
@@ -142,7 +142,7 @@ public class GeneratorTest
                         .Because($"{stepName} expected to have reason {IncrementalStepRunReason.Cached} or {IncrementalStepRunReason.Unchanged}");
 
             // Make sure we're not using anything we shouldn't
-            await AssertObjectGraph(runStep1, stepName);
+            await AssertObjectGraph(runStep1, stepName).ConfigureAwait(false);
         }
     }
 
@@ -155,9 +155,11 @@ public class GeneratorTest
         // Check all of the outputs - probably overkill, but why not
         foreach (var (obj, _) in runStep.Outputs)
         {
-            await Visit(obj);
+            await Visit(obj).ConfigureAwait(false);
         }
 
+        // Reflection is intentional: the test inspects the generator's output object graph.
+#pragma warning disable S3011
         async Task Visit(object? node)
         {
             // If we've already seen this object, or it's null, stop.
@@ -195,7 +197,7 @@ public class GeneratorTest
                 foreach (object element in collection)
                 {
                     // recursively check each element in the collection
-                    await Visit(element);
+                    await Visit(element).ConfigureAwait(false);
                 }
 
                 return;
@@ -205,9 +207,10 @@ public class GeneratorTest
             foreach (FieldInfo field in type.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
             {
                 object? fieldValue = field.GetValue(node);
-                await Visit(fieldValue);
+                await Visit(fieldValue).ConfigureAwait(false);
             }
         }
+#pragma warning restore S3011
     }
 
 }

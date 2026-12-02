@@ -1,0 +1,47 @@
+is_global = true
+
+# .NET project file analyzers (ProjXXXX).
+# Severities for MSBuild/project-file rules must live in a .globalconfig:
+# .editorconfig is not honored for them (https://github.com/dotnet/roslyn/issues/37876).
+
+# TreatWarningsAsErrors is an explicit requirement of this repository.
+dotnet_diagnostic.Proj0039.severity = none
+
+# ImplicitUsings=enable is the established convention of this repository.
+dotnet_diagnostic.Proj0003.severity = none
+
+# LangVersion=latest is intentional: the solution is built with multiple SDK versions
+# (.NET 8 and .NET 10+), so a fixed C# version number would break older compilers.
+dotnet_diagnostic.Proj0048.severity = none
+
+# Package lock files are incompatible with the floating versions used here (TUnit 1.*, PolySharp *).
+dotnet_diagnostic.Proj0043.severity = none
+
+# Code-style enforcement in build (IDE00xx as warnings) is out of scope;
+# AnalysisLevel=latest covers the CA analyzers.
+dotnet_diagnostic.Proj0050.severity = none
+
+# No package icon asset exists in this repository.
+dotnet_diagnostic.Proj0212.severity = none
+dotnet_diagnostic.Proj0213.severity = none
+
+# Package validation requires a released baseline package, which is not configured.
+dotnet_diagnostic.Proj0240.severity = none
+
+# SBOM generation requires additional tooling (Microsoft.Sbom.Targets) and is out of scope.
+dotnet_diagnostic.Proj0243.severity = none
+
+# The public API is not XML-documented; enabling GenerateDocumentationFile would
+# produce CS1591 for every public member.
+dotnet_diagnostic.Proj0244.severity = none
+
+# MSBuild rejects _Parameter1 as an XML attribute on AssemblyAttribute (MSB4066);
+# the child-element form is the documented pattern.
+dotnet_diagnostic.Proj0052.severity = none
+
+# The repository intentionally keeps the default NuGet configuration and an unpinned SDK
+# (global.json only configures the test runner).
+dotnet_diagnostic.Proj0300.severity = none
+dotnet_diagnostic.Proj6011.severity = none
+dotnet_diagnostic.Proj6012.severity = none
+dotnet_diagnostic.Proj6014.severity = none

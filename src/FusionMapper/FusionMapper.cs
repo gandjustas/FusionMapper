@@ -1,5 +1,8 @@
 using System.Linq.Expressions;
 
+// The type names are the public API of the library and intentionally match the namespace.
+#pragma warning disable MA0049
+
 namespace FusionMapper;
 
 
@@ -10,17 +13,6 @@ public static class FusionMapper
 
     public static FusionProjection<TSource> Project<TSource>(this IQueryable<TSource> source)
         => new(source);
-}
-
-public readonly struct FusionSource<TSource>(TSource value)
-{
-    public TTarget To<TTarget>() => FusionMapper<TSource, TTarget>.Map(value);
-    public TTarget To<TTarget>(TTarget target) => FusionMapper<TSource, TTarget>.Map(value, target);
-}
-
-public readonly struct FusionProjection<TSource>(IQueryable<TSource> value)
-{
-    public IQueryable<TTarget> To<TTarget>() => FusionMapper<TSource, TTarget>.Project(value);
 }
 
 public class FusionMapper<TSource, TTarget>
