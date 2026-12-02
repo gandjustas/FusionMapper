@@ -1,4 +1,4 @@
-﻿using System.Collections.Immutable;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -374,7 +374,7 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
 
         var interceptLocation = isInsideExpresionTree
             ? null
-            : ctx.SemanticModel.GetInterceptableLocation(invocation);
+            : ctx.SemanticModel.GetInterceptableLocation(invocation, ct);
         return new RawCandidate(
             kind, isInsideExpresionTree,
             mapping?.SourceType, mapping?.TargetType,

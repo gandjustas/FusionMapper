@@ -1,0 +1,249 @@
+# Root editorconfig for FusionMapper — analyzer overlap resolution.
+#
+# Analyzer priority (higher wins on overlapping rules, lower is silenced here):
+#   1. SDK CAxxxx / IDExxxx  2. Meziantou MAxxxx  3. Roslynator RCSxxxx
+#   4. Sonar Sxxxx           5. DotNetProjectFile Projxxxx
+#
+# NOTE: examples/CleanArchitecture has its own .editorconfig and is unaffected.
+
+root = true
+
+[*.cs]
+charset = utf-8
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+end_of_line = lf
+
+# ---------------------------------------------------------------------------
+# Overlap resolution: Sonar duplicates of higher-priority analyzers -> off.
+# ---------------------------------------------------------------------------
+
+# Async methods should be suffixed with 'Async' — covered by MA1000/RCS1215.
+dotnet_diagnostic.S6171.severity = none
+dotnet_diagnostic.RCS1084.severity = none
+
+# Do not use lambdas / anonymous delegates where a method group exists — CA1200-era style noise, also RCS.
+dotnet_diagnostic.S4200.severity = none
+
+# Unused private members — CA1852/IDE0051 already enforce this.
+dotnet_diagnostic.S1144.severity = none
+
+# "Rename to camelCase" local-variable naming — IDE1006 owns naming.
+dotnet_diagnostic.S101.severity = none
+
+# Catch non-system / general exceptions — CA1031 + MA0051 cover the intent.
+dotnet_diagnostic.S2221.severity = none
+
+# Method overloads should be grouped together — RCS handles ordering.
+dotnet_diagnostic.S1133.severity = none
+
+# ---------------------------------------------------------------------------
+# Noisy Sonar rules disabled up-front (style churn without defect value).
+# ---------------------------------------------------------------------------
+dotnet_diagnostic.S1199.severity = none         # code blocks should not be indented with extra blank lines
+dotnet_diagnostic.S125.severity = none          # commented-out code (too many false positives in docs/tests)
+dotnet_diagnostic.S1135.severity = suggestion   # TODO comments -> suggestion only
+dotnet_diagnostic.S1136.severity = none         # parameter naming vs override
+dotnet_diagnostic.S3267.severity = suggestion   # LINQ 'where' instead of loop
+dotnet_diagnostic.S3776.severity = none         # cognitive complexity (tracked separately, not as error)
+dotnet_diagnostic.S107.severity = suggestion    # too many parameters
+dotnet_diagnostic.S1066.severity = suggestion   # collapsible if
+dotnet_diagnostic.S1155.severity = suggestion   # Any() vs Count() == 0
+dotnet_diagnostic.S2589.severity = suggestion   # boolean expressions trivially true/false
+dotnet_diagnostic.S1168.severity = suggestion   # empty collection instead of null (public API opinionated)
+dotnet_diagnostic.S3903.severity = none         # global namespace (generated test scaffolding lives there)
+dotnet_diagnostic.S4035.severity = suggestion   # sealed / Equals patterns (design opinion)
+dotnet_diagnostic.S4143.severity = suggestion   # collection element overwritten with same value
+dotnet_diagnostic.S6605.severity = suggestion   # Exists() vs Any() (allocation tradeoff differs per case)
+dotnet_diagnostic.S6608.severity = suggestion   # index access instead of LINQ Last()
+dotnet_diagnostic.S6610.severity = suggestion   # AsEnumerable instead of Cast
+dotnet_diagnostic.S2486.severity = suggestion   # exceptions from Task.Run etc. swallowed
+dotnet_diagnostic.S1075.severity = suggestion   # URIs should not be hardcoded
+dotnet_diagnostic.S1118.severity = suggestion   # utility classes should be abstract/sealed
+
+# ---------------------------------------------------------------------------
+# Meziantou: opt out of the most aggressive design opinions.
+# ---------------------------------------------------------------------------
+dotnet_diagnostic.MA0002.severity = none        # IComparable<T> overload required (noise for internal types)
+dotnet_diagnostic.MA0006.severity = none        # Use ConfigureAwait(false) — library-wide policy decision
+dotnet_diagnostic.MA0011.severity = none        # IFormatProvider / culture-aware APIs (mapping lib is culture-fixed on purpose)
+dotnet_diagnostic.MA0021.severity = none        # EventArgs naming pattern
+dotnet_diagnostic.MA0026.severity = none        # TODO items must be tracked (handled via issues instead)
+dotnet_diagnostic.MA0048.severity = none        # file name must match type name (partial files split intentionally)
+dotnet_diagnostic.MA0051.severity = none        # method too long (generator emitters are inherently long)
+dotnet_diagnostic.MA0056.severity = none        # constructor overreach / visible constructors guidance
+dotnet_diagnostic.MA0074.severity = none        # avoid culture-sensitive comparisons (see MA0011)
+dotnet_diagnostic.MA0102.severity = suggestion  # make member readonly
+dotnet_diagnostic.MA0111.severity = none        # type should be sealed — CA1852 (priority 1) owns this
+dotnet_diagnostic.MA0116.severity = none        # null argument validation (hot path: validation is deliberate)
+dotnet_diagnostic.MA0122.severity = none        # type visibility hierarchy
+dotnet_diagnostic.MA0132.severity = none        # do not write static members into instance members
+dotnet_diagnostic.MA0169.severity = none        # disposable fields cleanup pattern (CA2213 owns it)
+
+# ---------------------------------------------------------------------------
+# Roslynator: silence overlaps with CA/MA and stylistic noise.
+# ---------------------------------------------------------------------------
+dotnet_diagnostic.RCS1009.severity = none       # use explicit type (var preference is IDE0007/0008 territory)
+dotnet_diagnostic.RCS1013.severity = none       # use predefined type
+dotnet_diagnostic.RCS1016.severity = none       # expression-bodied member — IDE style owns this
+dotnet_diagnostic.RCS1018.severity = suggestion # accessibility modifiers — IDE0040 owns this
+dotnet_diagnostic.RCS1019.severity = suggestion # ordering of accessors
+dotnet_diagnostic.RCS1020.severity = suggestion # ordering of custom attributes
+dotnet_diagnostic.RCS1021.severity = none       # explanatory comment on code — pure noise
+dotnet_diagnostic.RCS1025.severity = suggestion # single-line if/else formatting
+dotnet_diagnostic.RCS1029.severity = none       # unused parameter — CA1801 (priority 1) owns this
+dotnet_diagnostic.RCS1032.severity = suggestion # seal/finalize
+dotnet_diagnostic.RCS1036.severity = none       # trailing whitespace — formatter owns this
+dotnet_diagnostic.RCS1037.severity = none       # empty line at end — formatter owns this
+dotnet_diagnostic.RCS1044.severity = none       # remove unnecessary else — IDE0046 owns this
+dotnet_diagnostic.RCS1046.severity = none       # async suffix — MA1000 (priority 2) owns this
+dotnet_diagnostic.RCS1047.severity = none       # async suffix for non-public — MA1000 owns this
+dotnet_diagnostic.RCS1052.severity = none       # cumulative imports merge — formatter/IDE owns this
+dotnet_diagnostic.RCS1058.severity = none       # use compound assignment
+dotnet_diagnostic.RCS1073.severity = none       # inline variable declaration — IDE0054 owns this
+dotnet_diagnostic.RCS1077.severity = suggestion # optimization LINQ Any/First — S6605 counterpart, keep soft
+dotnet_diagnostic.RCS1081.severity = none       # members should not be ordered — pure style
+dotnet_diagnostic.RCS1084.severity = none       # async suffix (overlap with MA1000)
+dotnet_diagnostic.RCS1090.severity = none       # remove/insert CancellationToken default — API opinion
+dotnet_diagnostic.RCS1113.severity = none       # XML doc on public members — SA-style docs not enforced repo-wide yet
+dotnet_diagnostic.RCS1114.severity = none       # XML doc details
+dotnet_diagnostic.RCS1118.severity = suggestion # add param to doc
+dotnet_diagnostic.RCS1123.severity = none       # add summary to doc
+dotnet_diagnostic.RCS1124.severity = none       # box analysis
+dotnet_diagnostic.RCS1128.severity = suggestion # use constant value
+dotnet_diagnostic.RCS1129.severity = suggestion # member can be made const? no: local const
+dotnet_diagnostic.RCS1132.severity = none       # remove redundant string interpolation — IDE/CA owns
+dotnet_diagnostic.RCS1135.severity = suggestion # declare enum zero-value
+dotnet_diagnostic.RCS1139.severity = none       # add summary element to doc
+dotnet_diagnostic.RCS1141.severity = none       # add param element to doc
+dotnet_diagnostic.RCS1145.severity = suggestion # simplify null-check bool comparison
+dotnet_diagnostic.RCS1146.severity = suggestion # use conditional access
+dotnet_diagnostic.RCS1151.severity = suggestion # remove redundant as-cast
+dotnet_diagnostic.RCS1152.severity = none       # unused local variable — IDE0059/CA owns
+dotnet_diagnostic.RCS1154.severity = suggestion # use return rather than out/ref
+dotnet_diagnostic.RCS1156.severity = none       # string concat over ToString — performance claim is situational
+dotnet_diagnostic.RCS1158.severity = suggestion # static member in generic type
+dotnet_diagnostic.RCS1161.severity = suggestion # enum underlying type explicit
+dotnet_diagnostic.RCS1163.severity = none       # unused parameter — CA1801 owns this
+dotnet_diagnostic.RCS1164.severity = suggestion # unused variable
+dotnet_diagnostic.RCS1169.severity = suggestion # make field readonly — CA1852 family
+dotnet_diagnostic.RCS1170.severity = suggestion # make property static
+dotnet_diagnostic.RCS1171.severity = suggestion # simplify lazy initialization
+dotnet_diagnostic.RCS1173.severity = suggestion # use throw expression
+dotnet_diagnostic.RCS1174.severity = suggestion # remove redundant async/await
+dotnet_diagnostic.RCS1176.severity = suggestion # var usage — IDE0007 owns this
+dotnet_diagnostic.RCS1180.severity = suggestion # inline lazy return
+dotnet_diagnostic.RCS1181.severity = suggestion # switch section break placement
+dotnet_diagnostic.RCS1186.severity = none       # use regex literal / specialize StringBuilder — perf micro-noise
+dotnet_diagnostic.RCS1187.severity = none       # replace region with directive — pure style
+dotnet_diagnostic.RCS1192.severity = suggestion # unsealed class
+dotnet_diagnostic.RCS1193.severity = suggestion # implement interface explicitly
+dotnet_diagnostic.RCS1194.severity = suggestion # exception ctor with data
+dotnet_diagnostic.RCS1198.severity = suggestion # avoid boxing of value types
+dotnet_diagnostic.RCS1201.severity = suggestion # extension method in type with this parameter
+dotnet_diagnostic.RCS1203.severity = none       # attribute usage [AttributeUsage] — CA owns
+dotnet_diagnostic.RCS1205.severity = suggestion # seal type deriving from
+dotnet_diagnostic.RCS1213.severity = none       # remove unused member — CA1852/IDE0051 owns
+dotnet_diagnostic.RCS1214.severity = suggestion # unclosed XML doc tag
+dotnet_diagnostic.RCS1226.severity = none       # add paragraph to doc — docs policy elsewhere
+dotnet_diagnostic.RCS1229.severity = suggestion # use async when await
+dotnet_diagnostic.RCS1238.severity = suggestion # hide base member
+dotnet_diagnostic.RCS1240.severity = suggestion # partial member with implementation
+dotnet_diagnostic.RCS1241.severity = suggestion # non-nullable reference uninitialized — nullable warnings own this
+dotnet_diagnostic.RCS1243.severity = suggestion # duplicate word in doc
+
+# ---------------------------------------------------------------------------
+# SDK IDE style: keep formatting-ish suggestions off as errors; they are
+# fix-all territory, not build-breakers.
+# ---------------------------------------------------------------------------
+dotnet_diagnostic.IDE0005.severity = warning    # remove unnecessary usings — keep ON (real signal)
+dotnet_diagnostic.IDE0010.severity = none       # add cases to switch
+dotnet_diagnostic.IDE0011.severity = none       # braces — formatter territory
+dotnet_diagnostic.IDE0022.severity = none       # body style
+dotnet_diagnostic.IDE0040.severity = none       # explicit accessibility — churn
+dotnet_diagnostic.IDE0044.severity = suggestion # make readonly
+dotnet_diagnostic.IDE0055.severity = none       # all formatting rules
+dotnet_diagnostic.IDE0057.severity = suggestion # substring / range operator
+dotnet_diagnostic.IDE0060.severity = suggestion # unused parameter in public API
+dotnet_diagnostic.IDE0070.severity = suggestion # IComparable pattern
+dotnet_diagnostic.IDE0074.severity = suggestion # ternary combine
+dotnet_diagnostic.IDE0090.severity = suggestion # new(...) simplification — reduces explicitness in generator code
+dotnet_diagnostic.IDE0110.severity = suggestion # remove unnecessary discard
+dotnet_diagnostic.IDE0161.severity = none       # file-scoped namespace — existing code uses block namespaces
+
+# CA rules that fight zero-allocation hot paths or generated-code idioms:
+dotnet_diagnostic.CA1031.severity = suggestion  # catch specific — runtime fallback deliberately catches broad
+dotnet_diagnostic.CA1062.severity = none        # validate public args — internal-only assemblies
+dotnet_diagnostic.CA1063.severity = suggestion  # dispose pattern
+dotnet_diagnostic.CA1848.severity = none        # LoggerMessage high-performance logs — N/A, no logging here
+dotnet_diagnostic.CA1852.severity = warning     # seal internal types — KEEP ON (real AOT/perf win)
+dotnet_diagnostic.CA2007.severity = none        # ConfigureAwait — matches MA0006 policy
+dotnet_diagnostic.CA2016.severity = warning     # forward CancellationToken — KEEP ON
+
+# CA1508 (avoid dead-code) misanalyzes Roslyn symbol-name comparisons against
+# const strings as always-false; the checks below are live code. Silence repo-wide.
+dotnet_diagnostic.CA1508.severity = none
+
+# Documentation policy: XML docs enforced on the shipping library only via its
+# own GenerateDocumentationFile; generator internals & tests skip CS1591.
+dotnet_diagnostic.CS1591.severity = suggestion
+
+# ---------------------------------------------------------------------------
+# DotNetProjectFile.Analyzers — applies to project files (.csproj, .props,
+# .targets, .nuspec, global.json, NuGet.config), NOT to [*.cs] sections, so
+# these severities live in their own [*] glob at the end of this file.
+# ---------------------------------------------------------------------------
+
+# Generated source files: never lint what the generator emits.
+[*/*.g.cs]
+generated_code = true
+
+[*{obj,bin}/**]
+DotNetProjectFile.Analyzers = false
+
+[*.json]
+indent_style = space
+indent_size = 2
+
+[*]
+# Global analyzer configuration (generated code exclusions, etc.).
+global_analyzer_config = .globalconfig
+
+# Overlaps with Sonar project-file rules: Sonar is higher priority, Proj dupes off.
+dotnet_diagnostic.Pro3001.severity = none   # metadata check: Sonar equivalent wins
+dotnet_diagnostic.Pro3002.severity = none   # description check: Sonar equivalent wins
+
+# Deliberate repo policy vs DotNetProjectFile opinions (analyzers are last in
+# priority, but these specific rules contradict an explicit maintainer choice).
+# Warnings-as-errors is our CI policy; Proj0039's "bad practice" opinion is rejected.
+# Third-party analyzer packages are dev-time only; their licenses are accepted here.
+# SDK-style projects: OutputType/IsPublishable are implicit; no need to spell out.
+# LangVersion=latest is deliberate (repo pins the SDK via global.json instead).
+# Implicit usings are enabled repo-wide by design.
+# NuGetAudit default (direct) is sufficient; transitive audit is noisy for analyzer-only deps.
+# RestorePackagesWithLockFile / ContinuousIntegrationBuild are CI-level concerns,
+# handled by workflow args rather than hardcoded into every csproj.
+# _Parameter1 indirection for AssemblyAttribute is the documented MSBuild idiom.
+# Whitespace policing of XML project files belongs to the formatter, not an analyzer.
+# Duplicate-property detection across props files fights layered configuration.
+# Bare rule IDs in NoWarn are conventional; prefix noise not worth it.
+# We pin the SDK feature band (10.0.4xx) which the rule reads as non-stable.
+
+# Proj0011/Proj0012 duplicate detection: layered props (Directory.Build.props +
+# csproj) legitimately re-declare properties; we removed the real duplicates.
+# GeneratePackageOnBuild=false is intentional (packing happens in release CI only).
+
+# ---------------------------------------------------------------------------
+# Public API shape of the library — deliberate design decisions, documented in
+# src/FusionMapper/FusionMapper.cs. Suppressed rather than breaking the API.
+# ---------------------------------------------------------------------------
+# Entry-point type FusionMapper shares its name with the root namespace — this
+# is the intended fluent API (`FusionMapper.Map(x)`); SDK CA / Meziantou both
+# flag it, rejected by design.
+dotnet_diagnostic.CA1724.severity = none
+dotnet_diagnostic.MA0049.severity = none
+# Cached static delegates inside FusionMapper<TSource,TTarget> are an internal
+# implementation detail exposed only as private/static fields; CA1000 targets
+# public static members of generic types.
+dotnet_diagnostic.CA1000.severity = silent

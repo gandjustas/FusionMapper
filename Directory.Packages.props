@@ -1,0 +1,6 @@
+<Project>
+  <!-- License acceptance for development-time analyzer packages (Proj0503). -->
+  <ItemGroup>
+    <ThirdPartyLicense Include="SonarAnalyzer.CSharp" Hash="IBM9yngU7omFyJOMSFSy0w" />
+  </ItemGroup>
+</Project>

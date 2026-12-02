@@ -1,4 +1,4 @@
-﻿
+
 namespace FusionMapper.Tests;
 
 public class PrivateMemberMappingTests

@@ -1,4 +1,4 @@
-﻿using BenchmarkDotNet.Running;
+using BenchmarkDotNet.Running;
 
 BenchmarkRunner.Run<SimpleMappingBenchmark>();
 BenchmarkRunner.Run<CollectionMappingBenchmark>();

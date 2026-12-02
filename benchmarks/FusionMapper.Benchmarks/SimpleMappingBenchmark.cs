@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using BenchmarkDotNet.Attributes;
 using BenchmarkDotNet.Order;
 using FusionMapper;

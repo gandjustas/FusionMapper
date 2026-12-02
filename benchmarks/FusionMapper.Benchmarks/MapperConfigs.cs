@@ -1,4 +1,4 @@
-﻿using AutoMapper;
+using AutoMapper;
 using Mapster;
 using Microsoft.Extensions.Logging.Abstractions;
 

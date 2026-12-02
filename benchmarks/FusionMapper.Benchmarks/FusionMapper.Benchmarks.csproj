@@ -1,29 +1,33 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
-	<PropertyGroup>
-		<OutputType>Exe</OutputType>
-		<TargetFramework>net10.0</TargetFramework>
-		<ImplicitUsings>enable</ImplicitUsings>
-		<Nullable>enable</Nullable>
-		<IsPackable>false</IsPackable>
-		<EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>
-		<InterceptorsPreviewNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsPreviewNamespaces);FusionMapper.SourceGenerator</InterceptorsPreviewNamespaces>
-		<InterceptorsNamespaces  Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsNamespaces);FusionMapper.SourceGenerator</InterceptorsNamespaces>
-	</PropertyGroup>
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>
+    <InterceptorsPreviewNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsPreviewNamespaces);FusionMapper.SourceGenerator</InterceptorsPreviewNamespaces>
+    <InterceptorsNamespaces  Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsNamespaces);FusionMapper.SourceGenerator</InterceptorsNamespaces>
+    <!-- Benchmark-only: AutoMapper is pinned to the version used in published comparisons.
+         It carries NU1903 advisories (GHSA-6vhm-j9h7-f9gh, GHSA-gpwp-5797-mjff) that are
+         irrelevant here: dev-time tool, no untrusted input, never shipped/serviced. -->
+    <NoWarn>$(NoWarn);NU1903;NU1902;NU1901</NoWarn>
+  </PropertyGroup>
 
-	<ItemGroup>
-		<CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
-	</ItemGroup>	
-	
-	<ItemGroup>
-		<PackageReference Include="AutoMapper" Version="16.2.0" />
-		<PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
-		<PackageReference Include="Mapster" Version="10.0.11" />
-		<PackageReference Include="Riok.Mapperly" Version="4.3.1" />
-	</ItemGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
+  </ItemGroup>	
+  
+  <ItemGroup>
+    <PackageReference Include="AutoMapper" Version="16.2.0" />
+    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageReference Include="Mapster" Version="10.0.11" />
+    <PackageReference Include="Riok.Mapperly" Version="4.3.1" />
+  </ItemGroup>
 
-	<ItemGroup>
-		<ProjectReference Include="..\..\src\FusionMapper\FusionMapper.csproj" />
-		<ProjectReference Include="..\..\src\FusionMapper.SourceGenerator\FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-	</ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src\FusionMapper\FusionMapper.csproj" />
+    <ProjectReference Include="../../src\FusionMapper.SourceGenerator\FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
 </Project>

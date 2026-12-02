@@ -12,6 +12,13 @@ public static class FusionMapper
         => new(source);
 }
 
+// NOTE: FusionSource/FusionProjection are single-use fluent wrappers (builder
+// tokens), not value objects — reference-equality semantics are intentional,
+// so CA1815 (override ==/Equals) does not apply. The static-holder types below
+// carry the library's public API surface; renaming them would be a breaking
+// change and making FusionMapper<TSource,TTarget> static would expose its
+// cached delegates as statically-reachable generic members (CA1000 is by design).
+#pragma warning disable CA1815, CA1000, CA1724, MA0049, CA1052
 public readonly struct FusionSource<TSource>(TSource value)
 {
     public TTarget To<TTarget>() => FusionMapper<TSource, TTarget>.Map(value);
@@ -61,8 +68,8 @@ public class FusionMapper<TSource, TTarget>
         return rewrittenSource.Select(projector);
     }
 
-    private static Func<TSource, TTarget>? creator = null;
-    private static Func<TSource, TTarget, TTarget>? assigner = null;
-    private static Expression<Func<TSource, TTarget>>? projector = null;
+    private static Func<TSource, TTarget>? creator;
+    private static Func<TSource, TTarget, TTarget>? assigner;
+    private static Expression<Func<TSource, TTarget>>? projector;
 }
 
