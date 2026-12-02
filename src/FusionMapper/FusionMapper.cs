@@ -68,8 +68,8 @@ public class FusionMapper<TSource, TTarget>
         return rewrittenSource.Select(projector);
     }
 
-    private static Func<TSource, TTarget>? creator = null;
-    private static Func<TSource, TTarget, TTarget>? assigner = null;
-    private static Expression<Func<TSource, TTarget>>? projector = null;
+    private static Func<TSource, TTarget>? creator;
+    private static Func<TSource, TTarget, TTarget>? assigner;
+    private static Expression<Func<TSource, TTarget>>? projector;
 }
 

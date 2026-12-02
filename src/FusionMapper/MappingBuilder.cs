@@ -357,7 +357,7 @@ static class MappingBuilder
         return TryConvert(source, targetType);
     }
 
-    private static IReadOnlyList<Expression> TryBuildObjectMutationStatements(
+    private static List<Expression> TryBuildObjectMutationStatements(
     Expression source,
     NullabilityState sourceNullability,
     Expression target,
@@ -861,11 +861,12 @@ static class MappingBuilder
         string[] unassigned = [];
         foreach (var ex in constructors)
         {
-            var args = ex.Constructor!
+            var ctor = ex.Constructor!;
+            var args = ctor
                     .GetParameters()
                     .Select(p => (p.Name!, p.ParameterType));
             unassigned = [.. needToAssign.ExceptBy(args, m => (m.Name, GetMemberType(m)), MemberComparer.Instance).Select(p => p.Name)];
-            if (ex.Constructor!.GetCustomAttribute<SetsRequiredMembersAttribute>() is not null || unassigned.Length == 0)
+            if (ctor.GetCustomAttribute<SetsRequiredMembersAttribute>() is not null || unassigned.Length == 0)
             {
                 return Expression.MemberInit(ex, bindings.ExceptBy(args, m => (m.Member.Name, GetMemberType(m.Member)), MemberComparer.Instance));
             }

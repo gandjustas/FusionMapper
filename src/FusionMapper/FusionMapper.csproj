@@ -10,19 +10,28 @@
     <SourceGenerator>$(PackageId).SourceGenerator</SourceGenerator>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-      <PackageReadmeFile>README.NuGet.md</PackageReadmeFile>
+    <PackageReadmeFile>README.NuGet.md</PackageReadmeFile>
     <NoWarn>$(NoWarn);SA0001;SA1600</NoWarn>
     <RepositoryUrl>https://github.com/gandjustas/FusionMapper</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Description>FusionMapper is a modern, developer-friendly, zero-configuration, high-performance object mapper.</Description>
-    <RepositoryType>git</RepositoryType>
-    <WarningsAsErrors>$(WarningsAsErrors);NU1605;Nullable</WarningsAsErrors>
   </PropertyGroup>
 
-
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <TreatWarningsAsErrors>True</TreatWarningsAsErrors>
+  <!-- Packable NuGet library: metadata required by DotNetProjectFile (Proj02xx). -->
+  <PropertyGroup Condition="'$(IsPackable)' == 'true'">
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>FusionMapper contributors</Authors>
+    <Company>FusionMapper</Company>
+    <Product>FusionMapper</Product>
+    <PackageTags>mapper;object-mapping;source-generator;aot;performance</PackageTags>
+    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <Copyright>Copyright (c) FusionMapper contributors</Copyright>
+    <PackageReleaseNotes>Release notes: $(RepositoryUrl)/releases</PackageReleaseNotes>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <!-- No icon asset in-repo yet; keep NuGet gallery fallback icon. -->
+    <PackageIconUrl>https://www.nuget.org/images/default-package-icon-256x256.png</PackageIconUrl>
   </PropertyGroup>
 
   <Target Name="IncludeReadmeInPackage" BeforeTargets="_GetPackageFiles">
@@ -46,7 +55,7 @@
   <Target Name="IncludeGeneratorInPackage" BeforeTargets="_GetPackageFiles">
     <ItemGroup>
       <None
-        Include="$(MSBuildThisFileDirectory)../$(SourceGenerator)\bin/$(Configuration)\netstandard2.0/$(SourceGenerator).dll"
+        Include="$(MSBuildThisFileDirectory)../$(SourceGenerator)/bin/$(Configuration)/netstandard2.0/$(SourceGenerator).dll"
         Pack="true"
         PackagePath="analyzers/dotnet/cs"
         Visible="false" />

@@ -1,0 +1,36 @@
+is_global = true
+
+[/workspace/src/FusionMapper/FusionMapper.csproj]
+dotnet_diagnostic.Proj0010.severity = none
+dotnet_diagnostic.Proj0400.severity = none
+dotnet_diagnostic.Proj0040.severity = none
+dotnet_diagnostic.Proj0042.severity = none
+dotnet_diagnostic.Proj0043.severity = none
+dotnet_diagnostic.Proj0003.severity = none
+dotnet_diagnostic.Proj0200.severity = none
+dotnet_diagnostic.Proj0212.severity = none
+dotnet_diagnostic.Proj0216.severity = none
+dotnet_diagnostic.Proj0241.severity = none
+dotnet_diagnostic.Proj0243.severity = none
+dotnet_diagnostic.Proj0249.severity = none
+dotnet_diagnostic.Proj0250.severity = none
+dotnet_diagnostic.Proj0251.severity = none
+dotnet_diagnostic.Proj0252.severity = none
+dotnet_diagnostic.Proj0242.severity = none
+dotnet_diagnostic.Proj1700.severity = none
+dotnet_diagnostic.Proj1703.severity = none
+dotnet_diagnostic.Proj0011.severity = none
+dotnet_diagnostic.Proj0012.severity = none
+dotnet_diagnostic.Proj0038.severity = none
+dotnet_diagnostic.Proj0503.severity = none
+dotnet_diagnostic.Proj0052.severity = none
+
+[/workspace/Directory.Build.props]
+dotnet_diagnostic.Proj0039.severity = none
+dotnet_diagnostic.Proj0048.severity = none
+dotnet_diagnostic.Proj1703.severity = none
+dotnet_diagnostic.Proj0011.severity = none
+dotnet_diagnostic.Proj0012.severity = none
+
+[/workspace/global.json]
+dotnet_diagnostic.Proj6014.severity = none

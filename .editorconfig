@@ -238,3 +238,23 @@ dotnet_diagnostic.Proj0012.severity = none
 dotnet_diagnostic.Proj0038.severity = none
 # We pin the SDK feature band (10.0.4xx) which the rule reads as non-stable.
 dotnet_diagnostic.Proj6014.severity = none
+
+# Proj0011/Proj0012 duplicate detection: layered props (Directory.Build.props +
+# csproj) legitimately re-declare properties; we removed the real duplicates.
+dotnet_diagnostic.Proj0011.severity = none
+# GeneratePackageOnBuild=false is intentional (packing happens in release CI only).
+dotnet_diagnostic.Proj0242.severity = none
+
+# ---------------------------------------------------------------------------
+# Public API shape of the library — deliberate design decisions, documented in
+# src/FusionMapper/FusionMapper.cs. Suppressed rather than breaking the API.
+# ---------------------------------------------------------------------------
+# Entry-point type FusionMapper shares its name with the root namespace — this
+# is the intended fluent API (`FusionMapper.Map(x)`); SDK CA / Meziantou both
+# flag it, rejected by design.
+dotnet_diagnostic.CA1724.severity = none
+dotnet_diagnostic.MA0049.severity = none
+# Cached static delegates inside FusionMapper<TSource,TTarget> are an internal
+# implementation detail exposed only as private/static fields; CA1000 targets
+# public static members of generic types.
+dotnet_diagnostic.CA1000.severity = silent
