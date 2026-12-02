@@ -1,4 +1,4 @@
-﻿namespace FusionMapper.SourceGenerator;
+namespace FusionMapper.SourceGenerator;
 
 static class TrackingNames
 {

@@ -1516,7 +1516,10 @@ static class MappingBuilder
         public int GetHashCode([DisallowNull] (string, Type) obj) =>
             HashCode.Combine(obj.Item2, Normalize(obj.Item1));
 
+        [System.Diagnostics.CodeAnalysis.SuppressMessage(
+            "Performance", "CA1308:Normalize strings to uppercase",
+            Justification = "Member names are conventionally camelCase; case-insensitive comparison is done by lowercasing.")]
         private static string Normalize(string value) =>
-            value.TrimStart('_').ToLowerInvariant() ?? string.Empty;
+            value.TrimStart('_').ToLowerInvariant();
     }
 }

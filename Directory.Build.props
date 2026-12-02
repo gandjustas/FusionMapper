@@ -1,0 +1,52 @@
+<Project>
+
+  <!--
+    Shared analyzer / strictness configuration for the whole FusionMapper repository.
+
+    Analyzer stack (priority order — where rules overlap, the higher-priority
+    analyzer wins and the duplicate is silenced in .editorconfig):
+      1. SDK built-in analyzers        -> AnalysisLevel=latest (CAxxxx on the newest ruleset)
+      2. Meziantou.Analyzer            -> MAxxxx
+      3. Roslynator.Analyzers          -> RCSxxxx
+      4. SonarAnalyzer.CSharp          -> Sxxxx   (noisy rules disabled up-front in .editorconfig)
+      5. DotNetProjectFile.Analyzers   -> project files (.csproj/.props/.targets/.nuspec)
+
+    NOTE: this file intentionally does NOT apply to examples/CleanArchitecture,
+    which has its own Directory.Build.props, nor to the vendored reference copy
+    under ZeroAlloc.Mapping/ (git-ignored).
+  -->
+
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <LangVersion>latest</LangVersion>
+    <!-- Newest SDK-shipped CA ruleset, every rule enabled (see .editorconfig for policy). -->
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Strict builds everywhere: warnings are errors. Deliberate repo policy,
+         so silence DotNetProjectFile's stylistic objection (Proj0039). -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1605;Nullable</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Meziantou + Roslynator do not support netstandard2.0 targets; the source
+       generator project opts out via DisableRoslynAnalyzers. -->
+  <ItemGroup Condition="'$(DisableRoslynAnalyzers)' != 'true'">
+    <PackageReference Include="Meziantou.Analyzer" Version="3.0.344" PrivateAssets="all" />
+    <PackageReference Include="Roslynator.Analyzers" Version="5.0.1" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Sonar's NuGet analyzer package ships only for net8.0+. Pin per TFM so a
+       single floating version cannot silently change rule sets across TFMs. -->
+  <ItemGroup Condition="'$(DisableRoslynAnalyzers)' != 'true' and '$(TargetFramework)' == 'net8.0'">
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="9.32.0.97167" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DisableRoslynAnalyzers)' != 'true' and ('$(TargetFramework)' == 'net9.0' or '$(TargetFramework)' == 'net10.0')">
+    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.37.0.15768" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Project-file hygiene: reports on csproj/props/targets/nuspec/packages.lock.json. -->
+  <ItemGroup Condition="'$(DisableProjectFileAnalyzers)' != 'true'">
+    <PackageReference Include="DotNetProjectFile.Analyzers" Version="1.20.0" PrivateAssets="all" />
+  </ItemGroup>
+
+</Project>

@@ -1,1 +1,8 @@
-ZeroAlloc.Mapping/
+bin/
+obj/
+*.nupkg
+/packages/
+project.lock.json
+.vs/
+*.user
+*.suo

@@ -1,4 +1,4 @@
-﻿// --- Модели для бенчмарка ---
+// --- Модели для бенчмарка ---
 public class SimpleSource
 {
     public int Id { get; set; }
