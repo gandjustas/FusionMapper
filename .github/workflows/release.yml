@@ -49,6 +49,15 @@ jobs:
       - name: Test without interceptors (runtime fallback)
         run: dotnet test tests/FusionMapper.Tests/FusionMapper.Tests.csproj -c Release -p:EnableFusionMapperInterceptor=false
 
+      - name: Install AOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish NativeAOT smoke
+        run: dotnet publish samples/FusionMapper.AotSmoke/FusionMapper.AotSmoke.csproj -c Release -r linux-x64
+
+      - name: Run NativeAOT smoke
+        run: samples/FusionMapper.AotSmoke/bin/Release/net10.0/linux-x64/publish/FusionMapper.AotSmoke
+
       - name: Pack
         run: dotnet pack src/FusionMapper/FusionMapper.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
 
