@@ -1,0 +1,8 @@
+{
+  "extensions": [
+    { "method": "ForAllOtherMembers", "effect": "Whitelist" },
+    { "method": "IgnoreBaseFields", "effect": "IgnoreMembers", "members": ["Id", "CreatedBy", "CreatedDate", "ModifiedBy", "ModifiedDate", "DeletedBy", "DeletedDate", "Version"] },
+    { "method": "IgnoreBlockFields", "effect": "IgnoreMembers", "members": ["PositionBlockId"] },
+    { "method": "ReverseIgnoreBlockFields", "effect": "IgnoreMembers", "members": ["BlockType"] }
+  ]
+}
