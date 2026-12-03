@@ -1,0 +1,60 @@
+# FusionMapper.Migration
+
+Generalized AutoMapper → FusionMapper migration tool. Works on **any** project using
+AutoMapper **13+** (13/14/15/16/17): the fluent API is resolved **by symbol from the
+assembly the project references**, not by hardcoded names, so it adapts to the version
+in use. No repository-specific knowledge lives in the engine — it is supplied via a
+JSON config (extension plugins) or inferred by analyzing extension bodies.
+
+Experimental tooling on branch `tool/automapper-migration` (not merged to main/release soon).
+
+## Stack
+
+- .NET 11 / C# latest, Roslyn 5.12 (`Microsoft.CodeAnalysis.CSharp.Workspaces` + `Workspaces.MSBuild`)
+- `Microsoft.Build.Locator` 1.11 (MSBuild discovery)
+- `Spectre.Console.Cli` (CLI), `Microsoft.Extensions.Configuration` (JSON config)
+
+## Build & run
+
+```bash
+dotnet build tools/FusionMapper.Migration
+dotnet run --project tools/FusionMapper.Migration -- analyze <path-to.sln|.slnx> [-c config.json] [-o outDir]
+```
+
+`analyze` auto-detects the solution from the current directory when no path is given.
+It reports pair counts, detected AutoMapper versions, and a flag histogram, and writes
+`outDir/pairs.json`.
+
+## Configuration (no hardcode)
+
+```jsonc
+{
+  "solution": null,                       // optional; else CLI arg / auto-detect
+  "scope": null,                          // optional project/dir filter for migrate
+  "output": "out",
+  "generatedNamespace": "FusionMapper.Migration.Generated",
+  "generatedClassName": "FusionConversions",
+  "conversionFileName": "FusionConversions.g.cs",
+  "fusionMapperPackageVersion": "1.1.2",
+  "suppressUnmappedWarnings": true,
+  "extensions": [                         // repo-specific AutoMapper extension methods
+    { "method": "ForAllOtherMembers", "effect": "Whitelist" },
+    { "method": "IgnoreBaseFields", "effect": "IgnoreMembers",
+      "members": ["Id", "CreatedBy", "CreatedDate", "ModifiedBy", "ModifiedDate", "DeletedBy", "DeletedDate", "Version"] }
+  ]
+}
+```
+
+`extensions[].method` matches a fully-qualified method name (`Namespace.Type.Method`)
+or a bare method name. `effect` is one of `Flag`, `IgnoreMembers`, `Whitelist`,
+`NullSkipAll`, `NoOp`. When no handler matches, the tool tries to infer the effect by
+analyzing the extension method body (ForMember…Ignore / ForAllOtherMembers patterns).
+
+## Status
+
+- [x] Symbol-based, version-independent AutoMapper API resolution (`AutoMapperApi`)
+- [x] Config-driven extraction with extension plugins + body auto-analysis (`PairExtractor`)
+- [x] `analyze` command (validated on RosGrant: 2448 pairs, AutoMapper 13 & 14 detected)
+- [ ] `plan` / `migrate` engine port (planner, conversion generator, Roslyn-based rewriter)
+- [ ] Reuse FusionMapper convention matching (link shared source from SourceGenerator)
+- [ ] Tests across AutoMapper 13–17 (synthetic projects)
