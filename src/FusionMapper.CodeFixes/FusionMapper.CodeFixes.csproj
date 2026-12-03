@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>true</ImplicitUsings>
+    <OutputType>Library</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <PackageId>FusionMapper.CodeFixes</PackageId>
+    <AssemblyName>$(PackageId)</AssemblyName>
+    <RootNamespace>$(PackageId)</RootNamespace>
+    <NoWarn>CS1701;CS1702;RSEXPERIMENTAL002</NoWarn>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1605;Nullable</WarningsAsErrors>
+  </PropertyGroup>
+
+  <!-- Отдельная сборка от генератора: CodeFixProvider требует Workspaces, а компилятор не должен
+       загружать Workspaces ради генератора. Обе DLL пакуются в analyzers/dotnet/cs. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="4.11.0" PrivateAssets="all" />
+    <PackageReference Include="PolySharp" Version="*" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Общий контракт ключей диагностики и ранжировщик кандидатов: один источник на обе сборки. -->
+  <ItemGroup>
+    <Compile Include="../FusionMapper.SourceGenerator/DiagnosticProperties.cs" Link="Shared/DiagnosticProperties.cs" />
+    <Compile Include="../FusionMapper.SourceGenerator/CodeFixDisplayFormat.cs" Link="Shared/CodeFixDisplayFormat.cs" />
+    <Compile Include="../FusionMapper.SourceGenerator/MemberNameSimilarity.cs" Link="Shared/MemberNameSimilarity.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>FusionMapper.SourceGenerator.Tests</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+</Project>

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 
 namespace FusionMapper.SourceGenerator;
@@ -14,11 +15,22 @@ internal class MappingGenerationException : Exception
     }
 
     public MappingGenerationException(string message, DiagnosticDescriptor descriptor)
+        : this(message, descriptor, [])
+    {
+    }
+
+    public MappingGenerationException(
+        string message,
+        DiagnosticDescriptor descriptor,
+        params DiagnosticProperty[] properties)
         : base(message)
     {
         Descriptor = descriptor;
+        Properties = [.. properties];
     }
 
     public DiagnosticDescriptor Descriptor { get; }
+
+    public ImmutableArray<DiagnosticProperty> Properties { get; }
 }
 #pragma warning restore S3871, RCS1194

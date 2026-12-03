@@ -8,7 +8,13 @@ internal static class MappingEmitter
     private enum EmitContext
     {
         MethodBody,
-        ExpressionTree
+        ExpressionTree,
+
+        /// <summary>
+        /// TryMap-граф: каждый член/элемент оборачивается в try/catch, компонующий полный
+        /// PropertyPath. Map-путь (MethodBody) не затрагивается и сохраняет измеренную скорость.
+        /// </summary>
+        PathAware
     }
 
     public static IEnumerable<string> Emit(CallKind kind, Mapping mapping)
@@ -73,7 +79,7 @@ internal static class MappingEmitter
             }
         }
 
-        yield return $"    return {resultType}.Success({EmitCore(mapping, "source", EmitContext.MethodBody)});";
+        yield return $"    return {resultType}.Success({EmitCore(mapping, "source", EmitContext.PathAware)});";
         yield return "}";
         yield return "catch (global::System.Exception __ex)";
         yield return "{";
@@ -128,6 +134,17 @@ internal static class MappingEmitter
                     }
 
                     foreach (var line in EmitCollectionMutationStatements(collection, "source", "target"))
+                    {
+                        yield return line;
+                    }
+
+                    yield return "return target;";
+                    yield break;
+                }
+
+            case DictionaryMapping dictionary:
+                {
+                    foreach (var line in EmitDictionaryMutationStatements(dictionary, "source", "target"))
                     {
                         yield return line;
                     }
@@ -214,8 +231,9 @@ internal static class MappingEmitter
                     }
 
                 case MemberMutationKind.MutateCollection:
+                case MemberMutationKind.MutateDictionary:
                     {
-                        foreach (var statement in EmitNestedCollectionMutation(member, sourceExpression, targetExpression))
+                        foreach (var statement in EmitNestedContainerMutation(member, sourceExpression, targetExpression))
                         {
                             yield return statement;
                         }
@@ -292,15 +310,15 @@ internal static class MappingEmitter
     }
 
 
-    private static IEnumerable<string> EmitNestedCollectionMutation(
+    // Коллекции и словари мутируются одинаково: создать при null, иначе очистить и заполнить
+    // существующий экземпляр. Различается только эмиттер внутренних statements.
+    private static IEnumerable<string> EmitNestedContainerMutation(
         MemberBinding member,
         string sourceExpression,
         string targetExpression)
     {
         var sourceAccess = BuildAccessExpression(sourceExpression, member.Source);
         var mappedValue = EmitValue(member.Value, sourceAccess, EmitContext.MethodBody);
-
-        var collectionMapping = (CollectionMapping)member.Value;
 
         yield return "{";
         yield return $"    var __current = {targetExpression}.{member.TargetMemberName};";
@@ -311,12 +329,11 @@ internal static class MappingEmitter
         {
             if (member.Value.SourceType.CanBeNullRuntime)
             {
-                var guard = $"{sourceAccess} != null";
-                guard = WrapIntermediateNullChecks(
+                var guard = WrapIntermediateNullChecks(
                     sourceExpression,
                     member.Source,
                     "false",
-                    guard);
+                    $"{sourceAccess} != null");
 
                 yield return $"        if ({guard})";
                 yield return "        {";
@@ -333,28 +350,94 @@ internal static class MappingEmitter
         yield return "    else";
         yield return "    {";
 
-        if (collectionMapping.SourceType.IsNullableByNullability)
+        var innerLines = member.Value switch
+        {
+            CollectionMapping collection => EmitCollectionMutationStatements(collection, sourceAccess, "__current"),
+            DictionaryMapping dictionary => EmitDictionaryMutationStatements(dictionary, sourceAccess, "__current"),
+            _ => throw new InvalidOperationException(
+                $"Unsupported nested mutation for member '{member.TargetMemberName}'.")
+        };
+
+        if (member.Value.SourceType.IsNullableByNullability)
         {
             yield return $"        if ({sourceAccess} != null)";
             yield return "        {";
 
-            foreach (var collectionLine in EmitCollectionMutationStatements(collectionMapping, sourceAccess, "__current"))
+            foreach (var line in innerLines)
             {
-                yield return $"            {collectionLine}";
+                yield return $"            {line}";
             }
 
             yield return "        }";
         }
         else
         {
-            foreach (var collectionLine in EmitCollectionMutationStatements(collectionMapping, sourceAccess, "__current"))
+            foreach (var line in innerLines)
             {
-                yield return $"        {collectionLine}";
+                yield return $"        {line}";
             }
         }
 
         yield return "    }";
         yield return "}";
+    }
+
+    private static IEnumerable<string> EmitDictionaryMutationStatements(
+        DictionaryMapping mapping,
+        string sourceExpression,
+        string targetExpression)
+    {
+        if (!mapping.SupportsMutation)
+        {
+            yield break;
+        }
+
+        // Материализация до Clear: сбой на элементе не должен оставить цель частично очищенной.
+        yield return $"var __mappedItems = {EmitDictionaryCreation(mapping, sourceExpression)};";
+        yield return $"{targetExpression}.Clear();";
+        yield return "foreach (var __mappedItem in __mappedItems)";
+        yield return "{";
+        yield return $"    {targetExpression}.Add(__mappedItem.Key, __mappedItem.Value);";
+        yield return "}";
+    }
+
+    private static string EmitDictionaryCreation(
+        DictionaryMapping mapping,
+        string sourceExpression,
+        EmitContext context = EmitContext.MethodBody)
+    {
+        if (!mapping.IsMaterializable)
+        {
+            throw new MappingGenerationException(
+                $"Cannot materialize dictionary '{mapping.TargetType.FullName}'. " +
+                "The target dictionary needs a public parameterless constructor and a public Add(key, value) method.",
+                FusionMapperInterceptorGenerator.UnsupportedCollectionRule);
+        }
+
+        var entryParam = context == EmitContext.PathAware
+            ? $"__entry_{mapping.TargetType.SafeIdentifier}"
+            : "__item";
+
+        var keyMapping = EmitValue(mapping.KeyMapping, $"{entryParam}.Key", context);
+        var valueMapping = EmitValue(mapping.ValueMapping, $"{entryParam}.Value", context);
+
+        var scope = mapping.TargetType.SafeIdentifier;
+        var sourceParam = context == EmitContext.PathAware ? $"__dict_{scope}" : "__source";
+        var resultLocal = context == EmitContext.PathAware ? $"__dictResult_{scope}" : "__result";
+
+        var newDictionary = mapping.UseCapacityConstructor
+            ? $"new {mapping.MaterializedType.Runtime}({sourceParam}.Count)"
+            : $"new {mapping.MaterializedType.Runtime}()";
+
+        return
+            $"((global::System.Func<{mapping.SourceType.Runtime}, {mapping.TargetType.Runtime}>)(static ({sourceParam}) => {{ " +
+            $"var {resultLocal} = {newDictionary}; " +
+            $"foreach (var {entryParam} in {sourceParam}) {{ " +
+            $"try {{ {resultLocal}.Add({keyMapping}, {valueMapping}); }} " +
+            $"catch (global::System.Exception __ex) {{ throw Generated.DictionaryElementError({entryParam}.Key, __ex); }} " +
+            $"}} " +
+            $"return {resultLocal}; " +
+            $"}}))({sourceExpression})";
     }
 
     private static IEnumerable<string> EmitCollectionMutationStatements(
@@ -452,11 +535,29 @@ internal static class MappingEmitter
             AssignMapping assignMapping =>
                 EmitAssign(assignMapping, sourceExpression),
 
+            UserConversionMapping userConversion =>
+                context == EmitContext.ExpressionTree
+                    ? throw new MappingGenerationException(
+                        $"User-defined conversion '{userConversion.MethodFullName}' cannot be translated to SQL. " +
+                        "Project() supports convention-based mappings only.",
+                        FusionMapperInterceptorGenerator.IncompatibleMappingRule)
+                    : $"{userConversion.MethodFullName}({sourceExpression})",
+
             ObjectMapping objectMapping =>
-                EmitObject(objectMapping, sourceExpression, context),
+                context == EmitContext.PathAware
+                    ? EmitObjectPathAware(objectMapping, sourceExpression)
+                    : EmitObject(objectMapping, sourceExpression, context),
 
             CollectionMapping collectionMapping =>
                 EmitCollection(collectionMapping, sourceExpression, context),
+
+            DictionaryMapping dictionaryMapping =>
+                context == EmitContext.ExpressionTree
+                    ? throw new MappingGenerationException(
+                        $"Dictionary mapping to '{dictionaryMapping.TargetType.FullName}' cannot be translated to SQL. " +
+                        "Project() supports convention-based mappings only.",
+                        FusionMapperInterceptorGenerator.IncompatibleMappingRule)
+                    : EmitDictionaryCreation(dictionaryMapping, sourceExpression, context),
 
             AggregateMapping aggregateMapping =>
                 EmitAggregate(aggregateMapping, sourceExpression, context),
@@ -517,6 +618,108 @@ internal static class MappingEmitter
         return $"new {mapping.TargetType.Runtime}({argumentList}){initializer}";
     }
 
+    // TryMap-граф: значения членов и аргументов конструктора выносятся в локальные переменные,
+    // каждая со своим try/catch. Это даёт точный путь даже для init/required-членов и аргументов
+    // конструктора (их нельзя обернуть по отдельности внутри инициализатора). Статическая лямбда
+    // не захватывает переменные, поэтому делегат кешируется компилятором и аллокаций нет.
+    private static string EmitObjectPathAware(ObjectMapping mapping, string sourceExpression)
+    {
+        var scope = mapping.TargetType.SafeIdentifier;
+        var sourceParam = $"__src_{scope}";
+        var sb = new StringBuilder();
+
+        // Runtime-имена (без nullable-аннотаций): null-проверку источника делает EmitValue снаружи,
+        // поэтому внутри IIFE параметр non-nullable и разыменование не даёт CS8602.
+        sb.Append($"((global::System.Func<{mapping.SourceType.Runtime}, {mapping.TargetType.Runtime}>)(static ({sourceParam}) => {{ ");
+
+        var arguments = new List<string>(mapping.Constructor.Arguments.Length);
+        var index = 0;
+
+        foreach (var parameter in mapping.Constructor.Arguments)
+        {
+            if (!parameter.IsMapped)
+            {
+                arguments.Add(DefaultLiteral(parameter.ParameterType));
+                continue;
+            }
+
+            if (parameter.Source is null || parameter.Value is null)
+            {
+                throw new InvalidOperationException(
+                    "Non-default constructor argument must have both source path and value mapping.");
+            }
+
+            var local = $"__v_{scope}_{index++}";
+
+            AppendHoistedValue(
+                sb,
+                sourceParam,
+                parameter.Source.Value,
+                parameter.Value,
+                parameter.ParameterType,
+                parameter.ParameterName,
+                local,
+                requiresNullGuard: false);
+
+            arguments.Add(local);
+        }
+
+        var bindings = new List<string>(mapping.CreationMembers.Length);
+
+        foreach (var member in mapping.CreationMembers)
+        {
+            var local = $"__v_{scope}_{index++}";
+
+            AppendHoistedValue(
+                sb,
+                sourceParam,
+                member.Source,
+                member.Value,
+                member.Value.TargetType,
+                member.TargetMemberName,
+                local,
+                member.RequiresNullGuard);
+
+            bindings.Add($"{member.TargetMemberName} = {local}");
+        }
+
+        sb.Append($"return new {mapping.TargetType.Runtime}({string.Join(", ", arguments)})");
+
+        if (bindings.Count > 0)
+        {
+            sb.Append($" {{ {string.Join(", ", bindings)} }}");
+        }
+
+        sb.Append($"; }}))({sourceExpression})");
+
+        return sb.ToString();
+    }
+
+    private static void AppendHoistedValue(
+        StringBuilder sb,
+        string sourceParam,
+        SourcePath path,
+        Mapping value,
+        TypeModel localType,
+        string pathSegment,
+        string localName,
+        bool requiresNullGuard)
+    {
+        var access = BuildAccessExpression(sourceParam, path);
+        var mapped = EmitValue(value, access, EmitContext.PathAware);
+        var wrapped = WrapIntermediateNullChecks(sourceParam, path, localType, mapped);
+
+        if (requiresNullGuard)
+        {
+            wrapped =
+                $"({wrapped} ?? throw new global::System.InvalidOperationException(" +
+                $"\"Cannot map null to non-nullable member '{pathSegment}'.\"))";
+        }
+
+        sb.Append($"{localType.Signature} {localName}; ");
+        sb.Append($"try {{ {localName} = {wrapped}; }} ");
+        sb.Append($"catch (global::System.Exception __ex) {{ throw global::FusionMapper.MappingException.AnnotatePath(\"{pathSegment}\", __ex); }} ");
+    }
 
 
     private static string EmitConstructorArgument(
@@ -614,6 +817,13 @@ internal static class MappingEmitter
             ? mapping.Plan.ExpressionTreeCreation
             : mapping.Plan.MethodBodyCreation;
 
+        // TryMap-граф: элементы должны нести путь [i]. Однотипные элементы не могут упасть
+        // поэлементно, для них сохраняются bulk-стратегии без изменений.
+        if (context == EmitContext.PathAware && !IsIdentityCollectionMapping(mapping))
+        {
+            return EmitCollectionPathAware(mapping, sourceExpression, kind);
+        }
+
         var itemsExpression = EmitProjectedItems(mapping, sourceExpression, context);
 
         return kind switch
@@ -637,7 +847,7 @@ internal static class MappingEmitter
                 EmitCollectionMapLoop(mapping, sourceExpression, context),
 
             CollectionCreationKind.ListMapLoop =>
-                EmitListMapLoop(mapping, sourceExpression),
+                EmitListMapLoop(mapping, sourceExpression, context),
 
             CollectionCreationKind.EnumerableConstructor =>
                 $"new {mapping.TargetType.Runtime}({itemsExpression})",
@@ -655,6 +865,67 @@ internal static class MappingEmitter
 
             _ => throw new InvalidOperationException()
         };
+    }
+
+    private static string EmitCollectionPathAware(
+        CollectionMapping mapping,
+        string sourceExpression,
+        CollectionCreationKind kind)
+    {
+        switch (kind)
+        {
+            // Точноразмерный цикл сохраняет оптимальную аллокацию, добавляется только try/catch.
+            case CollectionCreationKind.ArrayMapLoop:
+                return EmitArrayMapLoop(mapping, sourceExpression, EmitContext.PathAware);
+
+            case CollectionCreationKind.CollectionMapLoop:
+                return EmitCollectionMapLoop(mapping, sourceExpression, EmitContext.PathAware);
+
+            case CollectionCreationKind.ListMapLoop:
+                return EmitListMapLoop(mapping, sourceExpression, EmitContext.PathAware);
+
+            case CollectionCreationKind.Unsupported:
+                throw new MappingGenerationException(
+                    $"Cannot materialize collection '{mapping.TargetType.FullName}'.",
+                    FusionMapperInterceptorGenerator.UnsupportedCollectionRule);
+
+            default:
+                {
+                    // Остальные стратегии (collection expression, ctor, AddRange, Add) не умеют
+                    // оборачивать элементы: материализуем через MapList (оборачивает всегда),
+                    // затем собираем цель той же стратегией.
+                    var scope = mapping.TargetType.SafeIdentifier;
+                    var sourceParam = $"__source_{scope}";
+                    var itemsLocal = $"__items_{scope}";
+
+                    // Имена локалов скоупятся по типу цели: вложенные лямбды не должны затенять
+                    // имена внешних (CS0136), например коллекция коллекций с Add-материализацией.
+                    var resultLocal = $"__result_{scope}";
+                    var mappedLocal = $"__mapped_{scope}";
+
+                    var construction = kind switch
+                    {
+                        CollectionCreationKind.EnumerableConstructor =>
+                            $"return new {mapping.TargetType.Runtime}({itemsLocal});",
+
+                        CollectionCreationKind.AddRangeClosure =>
+                            $"var {resultLocal} = new {mapping.TargetType.Runtime}(); " +
+                            $"{resultLocal}.AddRange({itemsLocal}); return {resultLocal};",
+
+                        CollectionCreationKind.AddLoopClosure =>
+                            $"var {resultLocal} = new {mapping.TargetType.Runtime}(); " +
+                            $"foreach (var {mappedLocal} in {itemsLocal}) {{ {resultLocal}.Add({mappedLocal}); }} return {resultLocal};",
+
+                        _ => $"return [.. {itemsLocal}];"
+                    };
+
+                    return
+                        $"((global::System.Func<{mapping.SourceType.Runtime}, {mapping.TargetType.Runtime}>)(static ({sourceParam}) => {{ " +
+                        $"var {itemsLocal} = {EmitListMapLoop(mapping, sourceParam, EmitContext.PathAware)}; " +
+                        $"{construction} " +
+                        $"}}))({sourceExpression})";
+                }
+        }
     }
 
     private static string EmitProjectedItems(
@@ -679,20 +950,44 @@ internal static class MappingEmitter
     string sourceExpression,
     EmitContext context)
     {
-        var itemMapping = EmitValue(
-            mapping.ElementMapping,
-            "__item",
-            context);
+        var pathAware = context == EmitContext.PathAware;
+
+        // Имена скоупятся по типу цели: массив массивов даёт вложенные лямбды, а затенение
+        // имён внешней лямбды запрещено (CS0136).
+        var scope = mapping.TargetType.SafeIdentifier;
+        var itemParam = $"__item_{mapping.ElementTypeName.SafeIdentifier}";
+        var itemMapping = EmitValue(mapping.ElementMapping, itemParam, context);
+
+        var collectionParam = $"__collection_{scope}";
+        var destinationLocal = $"__destination_{scope}";
+        var indexLocal = $"__i_{scope}";
+
+        var assignment = pathAware
+            ? $"try {{ {destinationLocal}[{indexLocal}] = {itemMapping}; }} " +
+              $"catch (global::System.Exception __ex) {{ throw Generated.ElementError({indexLocal}, __ex); }}"
+            : $"{destinationLocal}[{indexLocal}] = {itemMapping};";
 
         return
-            $"((global::System.Func<{mapping.SourceType.Runtime}, {mapping.TargetType.Runtime}>)(static (__collection) => {{ " +
-            $"var __destination = new {mapping.ElementTypeName.Runtime}[__collection.Length]; " +
-            $"for (var __i = 0; __i < __collection.Length; __i++) {{ " +
-            $"var __item = __collection[__i]; " +
-            $"__destination[__i] = {itemMapping}; " +
+            $"((global::System.Func<{mapping.SourceType.Runtime}, {mapping.TargetType.Runtime}>)(static ({collectionParam}) => {{ " +
+            $"var {destinationLocal} = {ArrayCreationWithLength(mapping.TargetType, $"{collectionParam}.Length")}; " +
+            $"for (var {indexLocal} = 0; {indexLocal} < {collectionParam}.Length; {indexLocal}++) {{ " +
+            $"var {itemParam} = {collectionParam}[{indexLocal}]; " +
+            $"{assignment} " +
             $"}} " +
-            $"return __destination; " +
+            $"return {destinationLocal}; " +
             $"}}))({sourceExpression})";
+    }
+
+    // Размер должен попасть в первую пару скобок типа цели: для jagged-массивов
+    // new X[][n] невалиден, корректно new X[n][].
+    private static string ArrayCreationWithLength(TypeModel targetType, string lengthExpression)
+    {
+        var runtime = targetType.Runtime;
+        var firstBracket = runtime.IndexOf('[');
+
+        return firstBracket < 0
+            ? $"new {runtime}[{lengthExpression}]"
+            : $"new {runtime[..firstBracket]}[{lengthExpression}]{runtime[(firstBracket + 2)..]}";
     }
 
     private static string EmitCollectionMapLoop(
@@ -700,36 +995,39 @@ internal static class MappingEmitter
     string sourceExpression,
     EmitContext context)
     {
-        var itemMapping = EmitValue(
-            mapping.ElementMapping,
-            "__item",
-            context);
+        var pathAware = context == EmitContext.PathAware;
+        var itemParam = pathAware ? $"__item_{mapping.ElementTypeName.SafeIdentifier}" : "__item";
+        var itemMapping = EmitValue(mapping.ElementMapping, itemParam, context);
 
         // Явно типизированный делегат сохраняет контекст целевого типа для лямбды:
         // неявные элементные конверсии (int -> long и т.п.), которые раньше обеспечивало
         // присваивание в collection expression, иначе теряются и лямбда выводится
         // с типом источника.
+        var helper = pathAware ? "MapCollectionWithPaths" : "MapCollection";
+
         return
-            $"Generated.MapCollection({sourceExpression}, " +
+            $"Generated.{helper}({sourceExpression}, " +
             $"new global::System.Func<{mapping.ElementMapping.SourceType.Runtime}, {mapping.ElementTypeName.Runtime}>" +
-            $"(static __item => {itemMapping}))";
+            $"(static {itemParam} => {itemMapping}))";
     }
 
     // Явно типизированный делегат — как в EmitCollectionMapLoop: сохраняет контекст
     // целевого типа для неявных элементных конверсий внутри лямбды.
+    // MapList оборачивает каждый элемент в [i] на всех путях, включая unknown-size.
     private static string EmitListMapLoop(
         CollectionMapping mapping,
-        string sourceExpression)
+        string sourceExpression,
+        EmitContext context)
     {
-        var itemMapping = EmitValue(
-            mapping.ElementMapping,
-            "__item",
-            EmitContext.MethodBody);
+        var itemParam = context == EmitContext.PathAware
+            ? $"__item_{mapping.ElementTypeName.SafeIdentifier}"
+            : "__item";
+        var itemMapping = EmitValue(mapping.ElementMapping, itemParam, context);
 
         return
             $"Generated.MapList({sourceExpression}, " +
             $"new global::System.Func<{mapping.ElementMapping.SourceType.Runtime}, {mapping.ElementTypeName.Runtime}>" +
-            $"(static __item => {itemMapping}))";
+            $"(static {itemParam} => {itemMapping}))";
     }
 
     private static string EmitAddRangeClosure(

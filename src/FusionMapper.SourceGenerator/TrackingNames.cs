@@ -11,4 +11,5 @@ static class TrackingNames
     public static string Intercepted => nameof(Intercepted);
     public static string Initialized => nameof(Initialized);
     public static string UnmappedWarningsSuppressed => nameof(UnmappedWarningsSuppressed);
+    public static string EmitMappingReport => nameof(EmitMappingReport);
 }

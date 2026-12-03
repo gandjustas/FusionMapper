@@ -4,9 +4,9 @@ using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace FusionMapper.SourceGenerator.Tests;
 
-sealed class OptionsProvider(bool suppressUnmappedWarnings = false) : AnalyzerConfigOptionsProvider
+sealed class OptionsProvider(bool suppressUnmappedWarnings = false, bool emitMappingReport = false) : AnalyzerConfigOptionsProvider
 {
-    public override AnalyzerConfigOptions GlobalOptions { get; } = new Options(suppressUnmappedWarnings);
+    public override AnalyzerConfigOptions GlobalOptions { get; } = new Options(suppressUnmappedWarnings, emitMappingReport);
 
     public override AnalyzerConfigOptions GetOptions(SyntaxTree tree)
     {
@@ -18,7 +18,7 @@ sealed class OptionsProvider(bool suppressUnmappedWarnings = false) : AnalyzerCo
         return GlobalOptions;
     }
 
-    private sealed class Options(bool suppressUnmappedWarnings) : AnalyzerConfigOptions
+    private sealed class Options(bool suppressUnmappedWarnings, bool emitMappingReport) : AnalyzerConfigOptions
     {
         public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value)
         {
@@ -35,6 +35,11 @@ sealed class OptionsProvider(bool suppressUnmappedWarnings = false) : AnalyzerCo
             else if (key == "build_property.FusionMapperSuppressUnmappedWarnings")
             {
                 value = suppressUnmappedWarnings ? "true" : "false";
+                return true;
+            }
+            else if (key == "build_property.FusionMapperEmitMappingReport")
+            {
+                value = emitMappingReport ? "true" : "false";
                 return true;
             }
             else

@@ -23,6 +23,9 @@ var dtos = dbContext.Users
   expression tree produce [FMAP002](diagnostics.md#fmap002--unsupported-call-inside-an-expression-tree).
 - Flattening, nullability guards, and aggregates work in projections as in object mapping.
 - Recursive graphs are rejected at compile time ([FMAP007](diagnostics.md#fmap007--recursive-mapping)).
+- [User-defined conversions](mapping.md#user-defined-conversions) and
+  [dictionaries](mapping.md#dictionaries) cannot be translated to SQL and are rejected at compile
+  time ([FMAP001](diagnostics.md#fmap001--incompatible-types)).
 
 ## EF Core notes
 

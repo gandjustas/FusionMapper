@@ -8,11 +8,11 @@ namespace FusionMapper;
 
 static class MappingBuilder
 {
-    public static LambdaExpression BuildCreationLambda(Type sourceType, Type targetType)
+    public static LambdaExpression BuildCreationLambda(Type sourceType, Type targetType, bool withPaths = false)
     {
         var sourceParam = Expression.Parameter(sourceType, "source");
 
-        MappingPath path = new();
+        MappingPath path = new(withPaths);
         using var guard = path.Push(targetType, sourceType);
 
 
@@ -261,6 +261,20 @@ static class MappingBuilder
             return null;
         }
 
+        // Словари: очищаем и заполняем существующий, до коллекций (KVP — тоже IEnumerable).
+        if (IsDictionaryType(targetType, out _, out _) && IsDictionaryType(source.Type, out _, out _))
+        {
+            if (TryBuildDictionaryMutation(source, target, targetType, path) is { } dictMutation)
+            {
+                return Expression.Block(
+                    targetType,
+                    dictMutation,
+                    target);
+            }
+
+            return null;
+        }
+
         // Коллекции: пытаемся очистить и заполнить существующую.
         if (IsCollectionType(targetType, out _) && IsCollectionType(source.Type, out _))
         {
@@ -297,6 +311,11 @@ static class MappingBuilder
     private static Expression? TryBuildAssignmentConversion(Expression source, Type targetType)
     {
         var sourceType = source.Type;
+
+        if (TryBuildUserConversion(source, targetType) is { } userConversion)
+        {
+            return userConversion;
+        }
 
         // Прямое присвоение.
         if (targetType.IsAssignableFrom(sourceType))
@@ -391,7 +410,7 @@ static class MappingBuilder
         var targetAccess = Expression.MakeMemberAccess(targetOwner, member);
 
         foreach (var (sourceAccess, _)
-            in GetSourceMemberAccess(sourceOwner, NullabilityState.NotNull, member.Name))
+            in GetMemberSourceAccess(sourceOwner, NullabilityState.NotNull, member))
         {
             using var guard = path.Push(memberType, sourceAccess.Type);
 
@@ -431,7 +450,7 @@ static class MappingBuilder
         var targetAccess = Expression.MakeMemberAccess(targetOwner, member);
 
         foreach (var (sourceAccess, _)
-            in GetSourceMemberAccess(sourceOwner, NullabilityState.NotNull, member.Name))
+            in GetMemberSourceAccess(sourceOwner, NullabilityState.NotNull, member))
         {
             using var guard = path.Push(memberType, sourceAccess.Type);
 
@@ -763,6 +782,25 @@ static class MappingBuilder
     {
         var sourceType = sourceExpr.Type;
 
+        if (TryBuildUserConversion(sourceExpr, targetType) is { } userConversion)
+        {
+            return userConversion;
+        }
+
+        // Словари проверяются до коллекций: IDictionary<K,V> — тоже IEnumerable<KeyValuePair<K,V>>.
+        if (IsDictionaryType(targetType, out var targetKey, out var targetValue) &&
+            IsDictionaryType(sourceType, out var sourceKey, out var sourceValue))
+        {
+            return BuildDictionaryMapping(
+                sourceExpr,
+                sourceKey,
+                sourceValue,
+                targetKey,
+                targetValue,
+                targetType,
+                path);
+        }
+
         if (IsCollectionType(targetType, out var targetElementType) &&
             IsCollectionType(sourceType, out var sourceElementType))
         {
@@ -804,7 +842,7 @@ static class MappingBuilder
         return BuildObjectMapping(sourceExpr, sourceNullability, targetType, path);
     }
 
-    private static MemberInitExpression BuildObjectMapping(
+    private static Expression BuildObjectMapping(
     Expression sourceExpr,
     NullabilityState sourceNullability,
     Type targetType,
@@ -850,11 +888,85 @@ static class MappingBuilder
             unassigned = [.. needToAssign.ExceptBy(args, m => (m.Name, GetMemberType(m)), MemberComparer.Instance).Select(p => p.Name)];
             if (ex.Constructor.GetCustomAttribute<SetsRequiredMembersAttribute>() is { } || unassigned.Length == 0)
             {
-                return Expression.MemberInit(ex, bindings.ExceptBy(args, m => (m.Member.Name, GetMemberType(m.Member)), MemberComparer.Instance));
+                var creationBindings = bindings
+                    .ExceptBy(args, m => (m.Member.Name, GetMemberType(m.Member)), MemberComparer.Instance)
+                    .ToArray();
+
+                return path.WithPaths
+                    ? HoistObjectCreation(ex, creationBindings, targetType)
+                    : Expression.MemberInit(ex, creationBindings);
             }
         }
         throw new MappingException($"Required members of type '{targetType.FullName}' is not mapped: {string.Join(',', unassigned.Select(x => "'" + x + "'"))}.");
     }
+
+    // Значения аргументов конструктора и членов выносятся в переменные, каждая со своим
+    // try/catch: это даёт точный PropertyPath даже для init/required-членов и аргументов
+    // конструктора, которые нельзя обернуть по отдельности внутри инициализатора.
+    // Та же техника, что в path-aware эмиссии генератора — пути совпадают в обоих режимах.
+    private static Expression HoistObjectCreation(
+        NewExpression constructorCall,
+        MemberAssignment[] bindings,
+        Type targetType)
+    {
+        var variables = new List<ParameterExpression>();
+        var statements = new List<Expression>();
+
+        var constructor = constructorCall.Constructor!;
+        var parameters = constructor.GetParameters();
+        var arguments = new Expression[constructorCall.Arguments.Count];
+
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            var name = parameters[i].Name ?? $"arg{i}";
+            arguments[i] = HoistValue(constructorCall.Arguments[i], name, variables, statements);
+        }
+
+        var hoistedBindings = new MemberAssignment[bindings.Length];
+
+        for (var i = 0; i < bindings.Length; i++)
+        {
+            var binding = bindings[i];
+            var value = HoistValue(binding.Expression, binding.Member.Name, variables, statements);
+            hoistedBindings[i] = Expression.Bind(binding.Member, value);
+        }
+
+        statements.Add(Expression.MemberInit(Expression.New(constructor, arguments), hoistedBindings));
+
+        return Expression.Block(targetType, variables, statements);
+    }
+
+    private static ParameterExpression HoistValue(
+        Expression value,
+        string pathSegment,
+        List<ParameterExpression> variables,
+        List<Expression> statements)
+    {
+        var variable = Expression.Variable(value.Type);
+        variables.Add(variable);
+
+        statements.Add(WrapWithAnnotation(
+            Expression.Assign(variable, value),
+            Expression.Constant(pathSegment)));
+
+        return variable;
+    }
+
+    // Единая обёртка атрибуции: сбой компонует сегмент пути через MappingException.AnnotatePath —
+    // ту же фабрику использует сгенерированный код, поэтому пути совпадают в обоих режимах.
+    private static Expression WrapWithAnnotation(Expression body, Expression pathSegment)
+    {
+        var exception = Expression.Parameter(typeof(Exception), "ex");
+
+        return Expression.TryCatch(
+            Expression.Block(typeof(void), body),
+            Expression.Catch(
+                exception,
+                Expression.Throw(Expression.Call(AnnotatePathMethod, pathSegment, exception))));
+    }
+
+    private static readonly MethodInfo AnnotatePathMethod =
+        typeof(MappingException).GetMethod(nameof(MappingException.AnnotatePath))!;
 
     private static IEnumerable<MemberAssignment> BuildMemberAssignments(
     Expression sourceExpr,
@@ -872,7 +984,7 @@ static class MappingBuilder
         foreach (var property in settableOrInitOnlyProperties)
         {
             foreach (var (accessExpr, nullability)
-                in GetSourceMemberAccess(sourceExpr, sourceNullability, property.Name))
+                in GetMemberSourceAccess(sourceExpr, sourceNullability, property))
             {
                 using var guard = path.Push(property.PropertyType, accessExpr.Type);
                 if (BuildCreationBody(accessExpr,
@@ -901,7 +1013,7 @@ static class MappingBuilder
         foreach (var field in publicFields)
         {
             foreach (var (accessExpr, nullability)
-                in GetSourceMemberAccess(sourceExpr, sourceNullability, field.Name))
+                in GetMemberSourceAccess(sourceExpr, sourceNullability, field))
             {
                 using var guard = path.Push(field.FieldType, accessExpr.Type);
                 if (BuildCreationBody(accessExpr, nullability,
@@ -962,8 +1074,17 @@ static class MappingBuilder
         foreach (var parameter in constructor.GetParameters())
         {
             var paramNullability = SafeNullability(parameter).WriteState;
-            foreach (var (accessExpr, nullability)
-                    in GetSourceMemberAccess(sourceExpr, sourceNullability, parameter.Name!))
+
+            // Явный путь члена цели применяется и к соответствующему параметру конструктора.
+            var targetMember = parameter.Name is { Length: > 0 } parameterName
+                ? FindTargetMember(constructor.DeclaringType!, parameterName)
+                : null;
+
+            var accesses = targetMember is not null
+                ? GetMemberSourceAccess(sourceExpr, sourceNullability, targetMember)
+                : GetSourceMemberAccess(sourceExpr, sourceNullability, parameter.Name!);
+
+            foreach (var (accessExpr, nullability) in accesses)
             {
                 using var guard = path.Push(parameter.ParameterType, accessExpr.Type);
                 if (BuildCreationBody(accessExpr, nullability,
@@ -1018,18 +1139,24 @@ static class MappingBuilder
         Type targetCollectionType,
         MappingPath path)
     {
-        var itemParam = Expression.Parameter(sourceElementType, "item");
+        // Атрибуции нужен цикл с индексом (Variable в общем Block), проекции — Select-лямбда
+        // (Parameter): только Parameter допустим в дереве, транслируемом провайдером LINQ.
+        var itemParam = path.WithPaths
+            ? Expression.Variable(sourceElementType, "item")
+            : Expression.Parameter(sourceElementType, "item");
+
         if (BuildCreationBody(itemParam, NullabilityState.NotNull,
             targetElementType, NullabilityState.Unknown,
             path) is not { } mappedItem) return null;
-        var lambda = Expression.Lambda(mappedItem, itemParam);
 
-        var selectCall = Expression.Call(
-            typeof(Enumerable),
-            nameof(Enumerable.Select),
-            [sourceElementType, targetElementType],
-            sourceExpr,
-            lambda);
+        var selectCall = path.WithPaths
+            ? BuildAttributedItemList(sourceExpr, sourceElementType, targetElementType, itemParam, mappedItem)
+            : Expression.Call(
+                typeof(Enumerable),
+                nameof(Enumerable.Select),
+                [sourceElementType, targetElementType],
+                sourceExpr,
+                Expression.Lambda(mappedItem, itemParam));
 
         if (targetCollectionType.IsArray)
         {
@@ -1038,6 +1165,11 @@ static class MappingBuilder
                 nameof(Enumerable.ToArray),
                 [targetElementType],
                 selectCall);
+        }
+
+        if (path.WithPaths && targetCollectionType.IsAssignableFrom(selectCall.Type))
+        {
+            return selectCall;
         }
 
         if (targetCollectionType.IsGenericType &&
@@ -1104,6 +1236,93 @@ static class MappingBuilder
 
         throw new MappingException($"Cannot map collection to type '{targetCollectionType.FullName}'.");
     }
+
+    // Материализация в List<T> циклом с индексом: сбой элемента оборачивается путём [i],
+    // как в Generated.MapList/MapCollectionWithPaths генератора.
+    private static Expression BuildAttributedItemList(
+        Expression sourceExpr,
+        Type sourceElementType,
+        Type targetElementType,
+        ParameterExpression itemVar,
+        Expression mappedItem)
+    {
+        var listType = typeof(List<>).MakeGenericType(targetElementType);
+        var listVar = Expression.Variable(listType, "items");
+        var indexVar = Expression.Variable(typeof(int), "index");
+
+        var enumerableType = typeof(IEnumerable<>).MakeGenericType(sourceElementType);
+        var enumeratorType = typeof(IEnumerator<>).MakeGenericType(sourceElementType);
+        var enumeratorVar = Expression.Variable(enumeratorType, "enumerator");
+        var getEnumeratorMethod = enumerableType.GetMethod(nameof(IEnumerable<object>.GetEnumerator))!;
+        var currentProperty = enumeratorType.GetProperty(nameof(IEnumerator<object>.Current))!;
+        var addMethod = listType.GetMethod(nameof(List<object>.Add), [targetElementType])!;
+
+        var breakLabel = Expression.Label("ItemLoopBreak");
+
+        var addWithGuard = WrapWithAnnotation(
+            Expression.Call(listVar, addMethod, EnsureType(mappedItem, targetElementType)!),
+            BuildIndexPath(indexVar));
+
+        var loop = Expression.Loop(
+            Expression.IfThenElse(
+                Expression.Call(enumeratorVar, EnumeratorMoveNextMethod),
+                Expression.Block(
+                    typeof(void),
+                    Expression.Assign(itemVar, Expression.Property(enumeratorVar, currentProperty)),
+                    addWithGuard,
+                    Expression.PostIncrementAssign(indexVar)),
+                Expression.Break(breakLabel)),
+            breakLabel);
+
+        return Expression.Block(
+            listType,
+            [listVar, indexVar, enumeratorVar, itemVar],
+            Expression.Assign(listVar, Expression.New(listType)),
+            Expression.Assign(indexVar, Expression.Constant(0)),
+            Expression.Assign(
+                enumeratorVar,
+                Expression.Call(Expression.Convert(sourceExpr, enumerableType), getEnumeratorMethod)),
+            Expression.TryFinally(loop, Expression.Call(enumeratorVar, EnumeratorDisposeMethod)),
+            listVar);
+    }
+
+    private static Expression BuildIndexPath(ParameterExpression indexVar)
+    {
+        var toStringMethod = typeof(int).GetMethod(nameof(int.ToString), [typeof(IFormatProvider)])!;
+
+        return BuildBracketPath(Expression.Call(
+            indexVar,
+            toStringMethod,
+            Expression.Constant(System.Globalization.CultureInfo.InvariantCulture, typeof(IFormatProvider))));
+    }
+
+    // Ключ словаря рендерится как [key] (null → [null]) — так же, как DictionaryElementError генератора.
+    private static Expression BuildKeyPath(Expression keyAccess, Type keyType)
+    {
+        Expression keyString = Expression.Call(
+            Expression.Convert(keyAccess, typeof(object)),
+            ObjectToStringMethod);
+
+        if (CanBeNull(keyType))
+        {
+            keyString = Expression.Condition(
+                Expression.Equal(keyAccess, Expression.Constant(null, keyType)),
+                Expression.Constant("null"),
+                keyString);
+        }
+
+        return BuildBracketPath(keyString);
+    }
+
+    private static Expression BuildBracketPath(Expression inner) =>
+        Expression.Call(
+            StringConcat3Method,
+            Expression.Constant("["),
+            inner,
+            Expression.Constant("]"));
+
+    private static readonly MethodInfo StringConcat3Method =
+        typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string), typeof(string)])!;
 
 
     private static IEnumerable<(Expression Expression, NullabilityState Nullability)> GetSourceMemberAccess(
@@ -1504,6 +1723,455 @@ static class MappingBuilder
         {
             return NullabilityContext.Create(info);
         }
+    }
+
+    // ------------------------------------------------------------------
+    // User-defined conversions ([FusionMapperConversion])
+    // ------------------------------------------------------------------
+
+    private static readonly ConcurrentDictionary<Assembly, Dictionary<(Type Source, Type Target), MethodInfo>> UserConversionCache = new();
+
+    private static Expression? TryBuildUserConversion(Expression source, Type targetType)
+    {
+        if (TryFindUserConversion(source.Type, targetType) is not { } method)
+        {
+            return null;
+        }
+
+        var parameterType = method.GetParameters()[0].ParameterType;
+
+        return EnsureType(source, parameterType) is { } argument
+            ? Expression.Call(method, argument)
+            : null;
+    }
+
+    private static MethodInfo? TryFindUserConversion(Type sourceType, Type targetType)
+    {
+        var key = (sourceType, targetType);
+
+        foreach (var assembly in new[] { sourceType.Assembly, targetType.Assembly })
+        {
+            var conversions = UserConversionCache.GetOrAdd(assembly, ScanUserConversions);
+
+            if (conversions.TryGetValue(key, out var method))
+            {
+                return method;
+            }
+        }
+
+        return null;
+    }
+
+    private static Dictionary<(Type Source, Type Target), MethodInfo> ScanUserConversions(Assembly assembly)
+    {
+        var result = new Dictionary<(Type Source, Type Target), MethodInfo>();
+
+        // Фреймворк-сборки не могут содержать пользовательских конверсий — не сканируем их.
+        var fusionAssemblyName = typeof(FusionMapperConversionAttribute).Assembly.GetName().Name;
+        if (assembly.GetName().Name != fusionAssemblyName &&
+            !assembly.GetReferencedAssemblies().Any(r => r.Name == fusionAssemblyName))
+        {
+            return result;
+        }
+
+        Type?[] types;
+        try
+        {
+            types = assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException ex)
+        {
+            types = ex.Types;
+        }
+
+        foreach (var type in types)
+        {
+            if (type is null || type.IsGenericTypeDefinition)
+            {
+                continue;
+            }
+
+            MethodInfo[] methods;
+            try
+            {
+                // NonPublic намеренно: генератор принимает и internal-конверсии,
+                // рантайм-фолбэк должен находить те же методы.
+#pragma warning disable S3011
+                methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+#pragma warning restore S3011
+            }
+            catch (TypeLoadException)
+            {
+                continue;
+            }
+
+            foreach (var method in methods)
+            {
+                if (method.IsGenericMethod ||
+                    method.ReturnType == typeof(void) ||
+                    (!method.IsPublic && !method.IsAssembly) ||
+                    method.GetParameters() is not [{ } parameter] ||
+                    parameter.ParameterType.IsByRef)
+                {
+                    continue;
+                }
+
+                if (method.GetCustomAttribute<FusionMapperConversionAttribute>() is null)
+                {
+                    continue;
+                }
+
+                var key = (parameter.ParameterType, method.ReturnType);
+
+                // Детерминированный выбор при дубликатах, как в генераторе.
+                if (result.TryGetValue(key, out var existing) &&
+                    string.CompareOrdinal(MethodDisplayName(existing), MethodDisplayName(method)) <= 0)
+                {
+                    continue;
+                }
+
+                result[key] = method;
+            }
+        }
+
+        return result;
+    }
+
+    private static string MethodDisplayName(MethodInfo method) =>
+        (method.DeclaringType?.FullName ?? string.Empty) + "." + method.Name;
+
+    // ------------------------------------------------------------------
+    // Dictionaries
+    // ------------------------------------------------------------------
+
+    private static bool IsDictionaryType(
+        Type type,
+        [NotNullWhen(true)] out Type? key,
+        [NotNullWhen(true)] out Type? value)
+    {
+        var elements = ResolveDictionaryElements(type);
+        key = elements?.Key;
+        value = elements?.Value;
+        return elements is not null;
+    }
+
+    // Зеркало генераторного ResolveDictionaryElements: IDictionary приоритетнее IReadOnlyDictionary.
+    private static (Type Key, Type Value)? ResolveDictionaryElements(Type type)
+    {
+        (Type Key, Type Value)? readOnly = null;
+
+        foreach (var candidate in type.GetInterfaces().Prepend(type))
+        {
+            if (!candidate.IsGenericType)
+            {
+                continue;
+            }
+
+            var definition = candidate.GetGenericTypeDefinition();
+            var arguments = candidate.GetGenericArguments();
+
+            if (definition == typeof(IDictionary<,>))
+            {
+                return (arguments[0], arguments[1]);
+            }
+
+            if (definition == typeof(IReadOnlyDictionary<,>))
+            {
+                readOnly ??= (arguments[0], arguments[1]);
+            }
+        }
+
+        return readOnly;
+    }
+
+    private static Expression? BuildDictionaryMapping(
+        Expression sourceExpr,
+        Type sourceKey,
+        Type sourceValue,
+        Type targetKey,
+        Type targetValue,
+        Type targetType,
+        MappingPath path)
+    {
+        var dictionaryOfT = typeof(Dictionary<,>).MakeGenericType(targetKey, targetValue);
+
+        Type dictType;
+        if (targetType.IsInterface || targetType == dictionaryOfT)
+        {
+            dictType = dictionaryOfT;
+        }
+        else
+        {
+            if (targetType.GetConstructor(Type.EmptyTypes) is null ||
+                FindDictionaryAddMethod(targetType, targetKey, targetValue) is null)
+            {
+                return null;
+            }
+
+            dictType = targetType;
+        }
+
+        var itemType = typeof(KeyValuePair<,>).MakeGenericType(sourceKey, sourceValue);
+        var enumerableType = typeof(IEnumerable<>).MakeGenericType(itemType);
+        var enumeratorType = typeof(IEnumerator<>).MakeGenericType(itemType);
+        var enumeratorVar = Expression.Variable(enumeratorType, "enumerator");
+        var dictVar = Expression.Variable(dictType, "dictionary");
+        var itemAccess = Expression.Property(enumeratorVar, enumeratorType.GetProperty(nameof(IEnumerator<>.Current))!);
+
+        Expression keyBody;
+        using (path.Push(targetKey, sourceKey))
+        {
+            if (BuildCreationBody(
+                    Expression.Property(itemAccess, nameof(KeyValuePair<,>.Key)),
+                    NullabilityState.NotNull,
+                    targetKey,
+                    NullabilityState.Unknown,
+                    path) is not { } key ||
+                EnsureType(key, targetKey) is not { } typedKey)
+            {
+                return null;
+            }
+
+            keyBody = typedKey;
+        }
+
+        Expression valueBody;
+        using (path.Push(targetValue, sourceValue))
+        {
+            if (BuildCreationBody(
+                    Expression.Property(itemAccess, nameof(KeyValuePair<,>.Value)),
+                    NullabilityState.NotNull,
+                    targetValue,
+                    NullabilityState.Unknown,
+                    path) is not { } val ||
+                EnsureType(val, targetValue) is not { } typedValue)
+            {
+                return null;
+            }
+
+            valueBody = typedValue;
+        }
+
+        var addMethod = FindDictionaryAddMethod(dictType, targetKey, targetValue)!;
+        var getEnumeratorMethod = enumerableType.GetMethod(nameof(IEnumerable<>.GetEnumerator))!;
+        var breakLabel = Expression.Label("DictionaryLoopBreak");
+
+        Expression addStatement = Expression.Call(dictVar, addMethod, keyBody, valueBody);
+
+        if (path.WithPaths)
+        {
+            addStatement = WrapWithAnnotation(
+                addStatement,
+                BuildKeyPath(Expression.Property(itemAccess, nameof(KeyValuePair<,>.Key)), sourceKey));
+        }
+
+        var loop = Expression.Loop(
+            Expression.IfThenElse(
+                Expression.Call(enumeratorVar, EnumeratorMoveNextMethod),
+                addStatement,
+                Expression.Break(breakLabel)),
+            breakLabel);
+
+        List<Expression> body =
+        [
+            Expression.Assign(dictVar, Expression.New(dictType)),
+            Expression.Assign(enumeratorVar, Expression.Call(Expression.Convert(sourceExpr, enumerableType), getEnumeratorMethod)),
+            Expression.TryFinally(loop, Expression.Call(enumeratorVar, EnumeratorDisposeMethod)),
+            dictVar
+        ];
+
+        return Expression.Block(dictType, [dictVar, enumeratorVar], body);
+    }
+
+    private static Expression? TryBuildDictionaryMutation(
+        Expression source,
+        Expression target,
+        Type targetType,
+        MappingPath path)
+    {
+        if (!IsDictionaryType(targetType, out var targetKey, out var targetValue) ||
+            !IsDictionaryType(source.Type, out var sourceKey, out var sourceValue))
+        {
+            return null;
+        }
+
+        var clearMethod = FindCollectionClearMethod(targetType);
+        var addMethod = FindDictionaryAddMethod(targetType, targetKey, targetValue);
+
+        if (clearMethod is null || addMethod is null)
+        {
+            return null;
+        }
+
+        var dictType = typeof(Dictionary<,>).MakeGenericType(targetKey, targetValue);
+
+        if (BuildDictionaryMapping(source, sourceKey, sourceValue, targetKey, targetValue, dictType, path) is not { } creation)
+        {
+            return null;
+        }
+
+        var mappedVar = Expression.Variable(dictType, "mappedItems");
+
+        // Материализация до Clear: сбой на элементе не должен оставить цель частично очищенной.
+        List<Expression> body =
+        [
+            Expression.Assign(mappedVar, creation),
+            Expression.Call(target, clearMethod),
+            BuildDictionaryAddLoop(target, addMethod, mappedVar, targetKey, targetValue)
+        ];
+
+        return Expression.Block(typeof(void), [mappedVar], body);
+    }
+
+    private static BlockExpression BuildDictionaryAddLoop(
+        Expression target,
+        MethodInfo addMethod,
+        Expression source,
+        Type keyType,
+        Type valueType)
+    {
+        var itemType = typeof(KeyValuePair<,>).MakeGenericType(keyType, valueType);
+        var enumerableType = typeof(IEnumerable<>).MakeGenericType(itemType);
+        var enumeratorType = typeof(IEnumerator<>).MakeGenericType(itemType);
+        var enumeratorVar = Expression.Variable(enumeratorType, "enumerator");
+        var itemAccess = Expression.Property(enumeratorVar, enumeratorType.GetProperty(nameof(IEnumerator<>.Current))!);
+        var getEnumeratorMethod = enumerableType.GetMethod(nameof(IEnumerable<>.GetEnumerator))!;
+        var breakLabel = Expression.Label("DictionaryAddLoopBreak");
+
+        var loop = Expression.Loop(
+            Expression.IfThenElse(
+                Expression.Call(enumeratorVar, EnumeratorMoveNextMethod),
+                Expression.Call(
+                    target,
+                    addMethod,
+                    Expression.Property(itemAccess, nameof(KeyValuePair<,>.Key)),
+                    Expression.Property(itemAccess, nameof(KeyValuePair<,>.Value))),
+                Expression.Break(breakLabel)),
+            breakLabel);
+
+        return Expression.Block(
+            typeof(void),
+            [enumeratorVar],
+            Expression.Assign(enumeratorVar, Expression.Call(Expression.Convert(source, enumerableType), getEnumeratorMethod)),
+            Expression.TryFinally(loop, Expression.Call(enumeratorVar, EnumeratorDisposeMethod)));
+    }
+
+    private static MethodInfo? FindDictionaryAddMethod(Type type, Type keyType, Type valueType) =>
+        type.GetMethod(
+            "Add",
+            BindingFlags.Public | BindingFlags.Instance,
+            null,
+            [keyType, valueType],
+            null);
+
+    private static readonly MethodInfo EnumeratorMoveNextMethod =
+        typeof(System.Collections.IEnumerator).GetMethod(nameof(System.Collections.IEnumerator.MoveNext))!;
+
+    private static readonly MethodInfo EnumeratorDisposeMethod =
+        typeof(IDisposable).GetMethod(nameof(IDisposable.Dispose))!;
+
+    // ------------------------------------------------------------------
+    // Explicit source paths ([FusionMapperProperty])
+    // ------------------------------------------------------------------
+
+    private static IEnumerable<(Expression Expression, NullabilityState Nullability)> GetMemberSourceAccess(
+        Expression sourceExpr,
+        NullabilityState nullability,
+        MemberInfo member)
+    {
+        if (member.GetCustomAttribute<FusionMapperPropertyAttribute>() is { SourcePath.Length: > 0 } attribute)
+        {
+            if (GetExplicitSourceAccess(sourceExpr, nullability, attribute.SourcePath) is { } explicitAccess)
+            {
+                yield return explicitAccess;
+            }
+
+            yield break;
+        }
+
+        foreach (var access in GetSourceMemberAccess(sourceExpr, nullability, member.Name))
+        {
+            yield return access;
+        }
+    }
+
+    private static (Expression Expression, NullabilityState Nullability)? GetExplicitSourceAccess(
+        Expression sourceExpr,
+        NullabilityState nullability,
+        string path)
+    {
+        var owners = new List<Expression>();
+        var members = new List<MemberInfo>();
+        var current = sourceExpr;
+
+        foreach (var rawSegment in path.Split('.'))
+        {
+            var segment = rawSegment.Trim();
+
+            if (segment.Length == 0)
+            {
+                return null;
+            }
+
+            var candidates = GetSourceMembers(current.Type).ToList();
+            var cleanSegment = segment.TrimStart('_');
+
+            var member = candidates.FirstOrDefault(m => m.Name == segment)
+                ?? candidates.FirstOrDefault(m => string.Equals(m.Name, segment, StringComparison.OrdinalIgnoreCase))
+                ?? candidates.FirstOrDefault(m => m.Name == cleanSegment)
+                ?? candidates.FirstOrDefault(m => string.Equals(m.Name, cleanSegment, StringComparison.OrdinalIgnoreCase));
+
+            if (member is null)
+            {
+                return null;
+            }
+
+            owners.Add(current);
+            members.Add(member);
+            current = Expression.MakeMemberAccess(current, member);
+        }
+
+        if (members.Count == 0)
+        {
+            return null;
+        }
+
+        var states = new List<NullabilityState>(members.Count);
+        var chain = nullability;
+
+        foreach (var member in members)
+        {
+            chain = chain == NullabilityState.NotNull
+                ? GetMemberNullability(member).ReadState
+                : chain;
+            states.Add(chain);
+        }
+
+        var result = current;
+
+        for (var i = members.Count - 1; i >= 0; i--)
+        {
+            result = WrapNullCheck(owners[i], result, states[i]);
+        }
+
+        return (result, chain);
+    }
+
+    private static MemberInfo? FindTargetMember(Type targetType, string name)
+    {
+        var property = targetType
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(p => p.GetIndexParameters().Length == 0 &&
+                string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        if (property is not null)
+        {
+            return property;
+        }
+
+        return targetType
+            .GetFields(BindingFlags.Public | BindingFlags.Instance)
+            .FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
     private sealed class MemberComparer : IEqualityComparer<(string, Type)>

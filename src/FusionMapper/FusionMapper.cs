@@ -23,11 +23,8 @@ public class FusionMapper<TSource, TTarget>
     private FusionMapper() { }
     public static TTarget Map(TSource source)
     {
-        if (source is null)
-        {
-            var targetType = typeof(TTarget);
-            if (targetType.IsClass || Nullable.GetUnderlyingType(targetType) != null) return default!;
-        }
+        if (source is null && NullSourceMapsToDefault()) return default!;
+
         creator ??= (Func<TSource, TTarget>)MappingBuilder.BuildCreationLambda(typeof(TSource), typeof(TTarget)).Compile();
         return creator(source);
     }
@@ -65,7 +62,7 @@ public class FusionMapper<TSource, TTarget>
 
         try
         {
-            return MappingResult<TTarget>.Success(Map(source));
+            return MappingResult<TTarget>.Success(MapWithPaths(source));
         }
         catch (Exception ex)
         {
@@ -73,7 +70,27 @@ public class FusionMapper<TSource, TTarget>
         }
     }
 
+    // TryMap компилирует отдельный делегат с атрибуцией путей: Map и Project остаются без
+    // TryCatch/Block-обёрток (проекция должна транслироваться провайдером LINQ).
+    private static TTarget MapWithPaths(TSource source)
+    {
+        if (source is null && NullSourceMapsToDefault()) return default!;
+
+        pathAwareCreator ??= (Func<TSource, TTarget>)MappingBuilder
+            .BuildCreationLambda(typeof(TSource), typeof(TTarget), withPaths: true)
+            .Compile();
+
+        return pathAwareCreator(source);
+    }
+
+    private static bool NullSourceMapsToDefault()
+    {
+        var targetType = typeof(TTarget);
+        return targetType.IsClass || Nullable.GetUnderlyingType(targetType) != null;
+    }
+
     private static Func<TSource, TTarget>? creator = null;
+    private static Func<TSource, TTarget>? pathAwareCreator = null;
     private static Func<TSource, TTarget, TTarget>? assigner = null;
     private static Expression<Func<TSource, TTarget>>? projector = null;
     private static Func<TSource, MappingResult<TTarget>>? tryMapper = null;

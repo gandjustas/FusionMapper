@@ -37,10 +37,18 @@ relative to hand-written code, not just to other libraries:
 - `NestedMappingBenchmark` — deep flattening.
 - `UpdateInPlaceBenchmark` — mapping into an existing object (0 B expected).
 - `ProjectionBenchmark` — `IQueryable` projection vs manual `Select`.
+- `UnknownSizeCollectionBenchmark` — materialization strategies for sources without a known size.
+- `TryMapPathBenchmark` — `Map` vs `TryMap` on the same pairs: the cost of full `PropertyPath`
+  attribution. Measured on net10 (1000 elements): allocations are **identical** (flat/nested 48 B,
+  collection 56112 B, dictionary 79120 B; unknown-size 56144 B → 56136 B), time cost is ~1.5 ns flat,
+  ~4 ns nested, +21–33% on collections/dictionaries. The `Map` path is not affected by the feature.
 
 ```bash
-dotnet run -c Release --project benchmarks/FusionMapper.Benchmarks -- --filter "*"
+dotnet run -c Release --project benchmarks/FusionMapper.Benchmarks -f net10.0 -- --filter "*"
 ```
+
+The project multi-targets `net8.0`/`net10.0`/`net11.0` — pick the TFM with `-f` to compare runtime
+behavior.
 
 ## Runtime fallback
 

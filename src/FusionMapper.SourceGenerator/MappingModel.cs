@@ -25,6 +25,49 @@ internal sealed record AssignMapping : Mapping
     public required AssignmentKind Kind { get; init; }
 }
 
+/// <summary>
+/// Пользовательская конверсия: статический метод с [FusionMapperConversion],
+/// вызывается как есть вместо конвенционного маппинга.
+/// </summary>
+internal sealed record UserConversionMapping : Mapping
+{
+    /// <summary>
+    /// Полное имя метода с global:: для вызова в сгенерированном коде.
+    /// </summary>
+    public required string MethodFullName { get; init; }
+}
+
+/// <summary>
+/// Маппинг словарей: ключи и значения маппятся рекурсивно по тем же конвенциям.
+/// </summary>
+internal sealed record DictionaryMapping : Mapping
+{
+    public required Mapping KeyMapping { get; init; }
+    public required Mapping ValueMapping { get; init; }
+
+    /// <summary>
+    /// Конкретный тип, который инстанцируется (Dictionary&lt;K,V&gt; для интерфейсных целей).
+    /// </summary>
+    public required TypeModel MaterializedType { get; init; }
+
+    /// <summary>
+    /// Цель можно материализовать. Как и у коллекций, проверка отложена до эмита,
+    /// чтобы на уровне члена диагностика FMAP008 не подменялась на FMAP005.
+    /// </summary>
+    public required bool IsMaterializable { get; init; }
+
+    /// <summary>
+    /// У цели есть Clear() и Add(K,V): маппинг в существующий экземпляр мутирует его.
+    /// </summary>
+    public required bool SupportsMutation { get; init; }
+
+    /// <summary>
+    /// Источник имеет Count, а материализуемый тип — конструктор с capacity:
+    /// точное предвыделение без роста.
+    /// </summary>
+    public required bool UseCapacityConstructor { get; init; }
+}
+
 internal enum AggregateKind
 {
     Count,
@@ -109,6 +152,12 @@ readonly record struct ConstructorArgument
 {
     public required TypeModel ParameterType { get; init; }
     public required bool IsMapped { get; init; }
+
+    /// <summary>
+    /// Имя параметра конструктора: сегмент пути в TryMap-диагностике.
+    /// </summary>
+    public required string ParameterName { get; init; }
+
     public SourcePath? Source { get; init; }
     public Mapping? Value { get; init; }
 }
@@ -149,7 +198,8 @@ internal enum MemberMutationKind
     Skip,
     Assign,
     MutateObject,
-    MutateCollection
+    MutateCollection,
+    MutateDictionary
 }
 
 internal sealed record CollectionMapping : Mapping

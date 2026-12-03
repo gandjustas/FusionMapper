@@ -79,7 +79,7 @@ public class TryMapTests
 
 #if FUSION_MAPPER_SOURCE_GENERATOR
     [Test]
-    public async Task TryMap_Collection_Element_Failure_Has_Indexed_Path()
+    public async Task TryMap_Collection_Element_Failure_Has_Element_Path()
     {
         var source = new List<EnumItemSource>
         {
@@ -90,12 +90,12 @@ public class TryMapTests
         var result = source.TryMap().To<List<EnumItemTarget>>();
 
         await Assert.That(result.IsSuccess).IsFalse();
-        await Assert.That(result.Error!.PropertyPath).IsEqualTo("[1]");
+        await Assert.That(result.Error!.PropertyPath).IsEqualTo("[1].Color");
         await Assert.That(result.Error.Code).IsEqualTo("mapping.rejected");
     }
 
     [Test]
-    public async Task TryMap_Nested_Collection_Element_Failure_Has_Indexed_Path()
+    public async Task TryMap_Nested_Collection_Element_Failure_Has_Full_Path()
     {
         var source = new EnumOrderSource
         {
@@ -109,7 +109,7 @@ public class TryMapTests
         var result = source.TryMap().To<EnumOrderTarget>();
 
         await Assert.That(result.IsSuccess).IsFalse();
-        await Assert.That(result.Error!.PropertyPath).IsEqualTo("[1]");
+        await Assert.That(result.Error!.PropertyPath).IsEqualTo("Items[1].Color");
     }
 #else
     [Test]
