@@ -17,6 +17,7 @@ internal static class MappingEmitter
         {
             CallKind.SourceTo => EmitCreateBody(mapping),
             CallKind.SourceToExisting => EmitExistingBody(mapping),
+            CallKind.TrySourceTo => EmitTryCreateBody(mapping),
             CallKind.ProjectionTo => [EmitExpressionLambda(mapping)],
             _ => throw new InvalidOperationException()
         };
@@ -27,15 +28,7 @@ internal static class MappingEmitter
     // ------------------------------------------------------------------
     private static IEnumerable<string> EmitCreateBody(Mapping mapping)
     {
-        if (mapping is CollectionMapping
-            {
-                Plan.MethodBodyCreation: CollectionCreationKind.Unsupported
-            } unsupportedCollection)
-        {
-            throw new MappingGenerationException(
-                $"Cannot materialize collection '{unsupportedCollection.TargetType.FullName}'. " +
-                "The target collection does not have a suitable constructor, Add or AddRange.");
-        }
+        ThrowIfUnsupportedCollection(mapping);
 
         if (mapping.SourceType.IsNullableByNullability &&
             !IsNullableValueToNonNullableValue(mapping))
@@ -51,6 +44,54 @@ internal static class MappingEmitter
         }
 
         yield return $"return {EmitCore(mapping, "source", EmitContext.MethodBody)};";
+    }
+
+    // ------------------------------------------------------------------
+    // Fallible creation body: TrySourceTo
+    // ------------------------------------------------------------------
+    private static IEnumerable<string> EmitTryCreateBody(Mapping mapping)
+    {
+        ThrowIfUnsupportedCollection(mapping);
+
+        var resultType = $"global::FusionMapper.MappingResult<{mapping.TargetType.Signature}>";
+
+        yield return "try";
+        yield return "{";
+
+        // Guard on runtime nullability, not just annotations: pre-registration keys by
+        // runtime type, so a non-nullable call site's mapper can serve a null source.
+        if (mapping.SourceType.CanBeNullRuntime &&
+            !IsNullableValueToNonNullableValue(mapping))
+        {
+            if (mapping.TargetType.IsReference || mapping.TargetType.IsNullableByNullability)
+            {
+                yield return $"    if (source == null) return {resultType}.Success({DefaultLiteral(mapping.TargetType)});";
+            }
+            else
+            {
+                yield return "    if (source == null) throw new global::System.InvalidOperationException(\"Cannot map null source to a non-nullable value type.\");";
+            }
+        }
+
+        yield return $"    return {resultType}.Success({EmitCore(mapping, "source", EmitContext.MethodBody)});";
+        yield return "}";
+        yield return "catch (global::System.Exception __ex)";
+        yield return "{";
+        yield return $"    return {resultType}.Failure(global::FusionMapper.MappingError.FromException(__ex));";
+        yield return "}";
+    }
+
+    private static void ThrowIfUnsupportedCollection(Mapping mapping)
+    {
+        if (mapping is CollectionMapping
+            {
+                Plan.MethodBodyCreation: CollectionCreationKind.Unsupported
+            } unsupportedCollection)
+        {
+            throw new MappingGenerationException(
+                $"Cannot materialize collection '{unsupportedCollection.TargetType.FullName}'. " +
+                "The target collection does not have a suitable constructor, Add or AddRange.");
+        }
     }
 
     // ------------------------------------------------------------------

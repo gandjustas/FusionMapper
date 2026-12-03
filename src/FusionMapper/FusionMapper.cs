@@ -11,6 +11,9 @@ public static class FusionMapper
     public static FusionSource<TSource> Map<TSource>(this TSource source)
         => new(source);
 
+    public static FusionTrySource<TSource> TryMap<TSource>(this TSource source)
+        => new(source);
+
     public static FusionProjection<TSource> Project<TSource>(this IQueryable<TSource> source)
         => new(source);
 }
@@ -53,8 +56,26 @@ public class FusionMapper<TSource, TTarget>
         return rewrittenSource.Select(projector);
     }
 
+    public static MappingResult<TTarget> TryMap(TSource source)
+    {
+        if (tryMapper is { } mapper)
+        {
+            return mapper(source);
+        }
+
+        try
+        {
+            return MappingResult<TTarget>.Success(Map(source));
+        }
+        catch (Exception ex)
+        {
+            return MappingResult<TTarget>.Failure(MappingError.FromException(ex));
+        }
+    }
+
     private static Func<TSource, TTarget>? creator = null;
     private static Func<TSource, TTarget, TTarget>? assigner = null;
     private static Expression<Func<TSource, TTarget>>? projector = null;
+    private static Func<TSource, MappingResult<TTarget>>? tryMapper = null;
 }
 

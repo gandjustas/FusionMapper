@@ -15,4 +15,6 @@ public sealed class MappingException : Exception
         : base(message, innerException)
     {
     }
+
+    public string PropertyPath { get; init; } = "(root)";
 }

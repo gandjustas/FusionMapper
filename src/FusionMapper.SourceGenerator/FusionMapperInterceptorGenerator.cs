@@ -17,6 +17,7 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
     static readonly ConditionalWeakTable<Compilation, MappingBuilder> cache = new();
 
     public const string FusionSourceType = "FusionSource";
+    public const string FusionTrySourceType = "FusionTrySource";
     public const string FusionProjectionType = "FusionProjection";
     public static readonly DiagnosticDescriptor IncompatibleMappingRule = new(
         id: "FMAP001",
@@ -215,6 +216,15 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                     fields.ProjectionValueField));
             }
 
+            if (!fields.TrySourceValueFieldResolved)
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    AccessorFieldNotResolvedRule,
+                    Location.None,
+                    "FusionMapper.FusionTrySource<T>",
+                    fields.TrySourceValueField));
+            }
+
             var interceptorStore = SourceEmitter.EmitInterceptors(candidates, fields);
             spc.AddSource("FusionMapper.Interceptors.g.cs", SourceText.From(interceptorStore, Encoding.UTF8));
         });
@@ -275,6 +285,7 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
 
         if (containingType.Name is not (
             FusionSourceType or
+            FusionTrySourceType or
             FusionProjectionType))
         {
             return null;
@@ -300,6 +311,15 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
             {
                 return null;
             }
+        }
+        else if (containingType.Name == FusionTrySourceType)
+        {
+            if (method.Parameters.Length != 0)
+            {
+                return null;
+            }
+
+            kind = CallKind.TrySourceTo;
         }
         else if (containingType.Name == FusionProjectionType)
         {
@@ -338,6 +358,18 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                     location,
                     sourceType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
                     targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
+            }
+            else if (kind == CallKind.TrySourceTo)
+            {
+                return new RawCandidate(
+                    kind, isInsideExpresionTree,
+                    null, null, null, null,
+                    ImmutableArray.Create(new GeneratorDiagnostic(
+                        IncompatibleMappingRule,
+                        location,
+                        sourceType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
+                        targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
+                        "TryMap is not supported inside expression trees.")));
             }
             else
             {

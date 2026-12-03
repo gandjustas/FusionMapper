@@ -30,6 +30,24 @@ source.Map().To(existingDto);
 var dtos = dbContext.Users.Project().To<UserDto>().ToList();
 ```
 
+## Fallible mapping
+
+`TryMap` returns a `MappingResult<T>` instead of throwing — useful when target constructors validate input (value objects) or conversions can fail at runtime:
+
+```csharp
+MappingResult<User> result = request.TryMap().To<User>();
+if (!result.IsSuccess)
+{
+    // result.Error.Code:         "mapping.rejected" — FusionMapper rejected the value or pair
+    //                            "mapping.failed"   — user code threw (e.g. constructor validation)
+    // result.Error.PropertyPath: "(root)" or a collection element index, e.g. "[3]"
+    // result.Error.Exception:    the original exception
+    logger.LogWarning(result.Error.Exception, "Mapping failed at {Path}", result.Error.PropertyPath);
+}
+```
+
+`TryMap` follows the same conventions as `Map` and allocates only the destination on the success path. It is not supported inside expression trees — use `Project().To<T>()` for queries.
+
 ## What is mapped
 
 - **Properties & fields** — by name: exact, case-insensitive, or ignoring leading underscores.

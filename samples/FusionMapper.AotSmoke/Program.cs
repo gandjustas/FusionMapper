@@ -26,6 +26,15 @@ if (flatHandWritten == 0)
 
 Check("flat map", flat, flatHandWritten);
 
+var tryResult = person.TryMap().To<PersonTarget>();
+if (!tryResult.IsSuccess || tryResult.Value!.Name != "Ada" || tryResult.Value.Age != 36)
+{
+    throw new InvalidOperationException("TryMap produced wrong values under AOT.");
+}
+
+var tryFlat = AllocationGate.MeasureBytes(() => person.TryMap().To<PersonTarget>().Value, iterations);
+Check("TryMap flat", tryFlat, flatHandWritten);
+
 var existing = new PersonTarget();
 var update = AllocationGate.MeasureBytes(() => person.Map().To(existing), iterations);
 Check("update-in-place", update, 0);

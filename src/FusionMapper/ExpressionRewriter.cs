@@ -13,6 +13,8 @@ public sealed class ExpressionRewriter : ExpressionVisitor
     {
         _ when IsFusionSourceTo(node) => RewriteSourceTo(node),
         _ when IsFusionProjectionTo(node) => RewriteProjectionTo(node),
+        _ when IsFusionTrySourceTo(node) => throw new MappingException(
+            "TryMap().To<T>() is not supported inside query expression trees."),
         _ when IsFusionMap(node) => throw new MappingException(
             "Unsupported FusionMapper call in expression tree. " +
             "'Map()' must be immediately followed by '.To<T>()'."),
@@ -128,6 +130,12 @@ public sealed class ExpressionRewriter : ExpressionVisitor
         node.Method.Name == "To" &&
         node.Method.DeclaringType is { IsGenericType: true } declaringType &&
         declaringType.GetGenericTypeDefinition() == typeof(FusionProjection<>);
+
+    private static bool IsFusionTrySourceTo(MethodCallExpression node) =>
+        node.Object is not null &&
+        node.Method.Name == "To" &&
+        node.Method.DeclaringType is { IsGenericType: true } declaringType &&
+        declaringType.GetGenericTypeDefinition() == typeof(FusionTrySource<>);
 
     private static bool IsFusionMap(MethodCallExpression node) =>
         node.Object is null &&
