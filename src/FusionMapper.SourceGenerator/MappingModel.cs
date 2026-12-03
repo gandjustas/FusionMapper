@@ -217,6 +217,17 @@ internal sealed record CollectionMapping : Mapping
     /// только Count (foreach) или неизвестный размер.
     /// </summary>
     public required CollectionSourceShape SourceShape { get; init; }
+
+    /// <summary>
+    /// Материализация inline-цикла: массив (включая read-only интерфейсы) или List&lt;T&gt;.
+    /// </summary>
+    public required CollectionInlineDestination InlineDestination { get; init; }
+}
+
+internal enum CollectionInlineDestination
+{
+    Array,
+    List
 }
 
 internal enum CollectionSourceShape
@@ -298,11 +309,12 @@ internal enum CollectionCreationKind
     ListMapLoop,
 
     /// <summary>
-    /// ReadOnly-интерфейсы (IReadOnlyList/IReadOnlyCollection/IEnumerable) с sized-источником:
-    /// специализированный inline-цикл в IIFE, точноразмерный T[] — без делегата на элемент
-    /// и без вызова универсального MapCollection.
+    /// Sized-источник с преобразованием элементов: специализированный цикл в отдельном
+    /// статическом хелпере под пару типов (прямой вызов, инлайнимый JIT) — без делегата
+    /// на элемент и без вызова универсальных MapCollection/MapList. Материализация:
+    /// точноразмерный T[] (массивы и read-only интерфейсы) или List&lt;T&gt; с предвыделением.
     /// </summary>
-    ReadOnlyInterfaceMapLoop,
+    InlineCollectionMapLoop,
 }
 
 internal enum CollectionMutationKind

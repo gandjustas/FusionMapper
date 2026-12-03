@@ -824,6 +824,14 @@ internal static class MappingEmitter
             return EmitCollectionPathAware(mapping, sourceExpression, kind);
         }
 
+        // Sized-источник с преобразованием элементов: специализированный цикл в IIFE —
+        // без делегата на элемент и без универсальных MapCollection/MapList.
+        if (context == EmitContext.MethodBody &&
+            kind is CollectionCreationKind.ArrayMapLoop or CollectionCreationKind.InlineCollectionMapLoop)
+        {
+            return EmitInlineCollectionLoop(mapping, sourceExpression, context);
+        }
+
         var itemsExpression = EmitProjectedItems(mapping, sourceExpression, context);
 
         return kind switch
@@ -837,17 +845,11 @@ internal static class MappingEmitter
             CollectionCreationKind.CollectionExpression =>
                 $"[.. {itemsExpression}]",
 
-            CollectionCreationKind.ArrayMapLoop =>
-                EmitArrayMapLoop(mapping, sourceExpression, context),
-
             CollectionCreationKind.CopyToArray =>
                 $"Generated.CopyCollection({sourceExpression})",
 
             CollectionCreationKind.CollectionMapLoop =>
                 EmitCollectionMapLoop(mapping, sourceExpression, context),
-
-            CollectionCreationKind.ReadOnlyInterfaceMapLoop =>
-                EmitReadOnlyInterfaceMapLoop(mapping, sourceExpression, context),
 
             CollectionCreationKind.ListMapLoop =>
                 EmitListMapLoop(mapping, sourceExpression, context),
@@ -882,8 +884,12 @@ internal static class MappingEmitter
                 return EmitArrayMapLoop(mapping, sourceExpression, EmitContext.PathAware);
 
             case CollectionCreationKind.CollectionMapLoop:
-            case CollectionCreationKind.ReadOnlyInterfaceMapLoop:
                 return EmitCollectionMapLoop(mapping, sourceExpression, EmitContext.PathAware);
+
+            case CollectionCreationKind.InlineCollectionMapLoop:
+                return mapping.InlineDestination == CollectionInlineDestination.List
+                    ? EmitListMapLoop(mapping, sourceExpression, EmitContext.PathAware)
+                    : EmitCollectionMapLoop(mapping, sourceExpression, EmitContext.PathAware);
 
             case CollectionCreationKind.ListMapLoop:
                 return EmitListMapLoop(mapping, sourceExpression, EmitContext.PathAware);
@@ -1019,45 +1025,63 @@ internal static class MappingEmitter
             $"(static {itemParam} => {itemMapping}))";
     }
 
-    // ReadOnly-интерфейсы с sized-источником: специализированный цикл прямо в IIFE —
-    // без делегата на элемент и без вызова универсального MapCollection. Имена локалов
-    // скоупятся по типу цели, как в EmitArrayMapLoop (вложенные лямбды, CS0136).
-    private static string EmitReadOnlyInterfaceMapLoop(
+    // Sized-источник с преобразованием элементов: специализированный цикл прямо в IIFE —
+    // без делегата на элемент и без вызова универсальных MapCollection/MapList. Цель:
+    // точноразмерный T[] (массивы, read-only интерфейсы) или List<T> с предвыделением.
+    // IIFE-обёртка измеренно не хуже отдельного статического хелпера: JIT девиртуализует
+    // Invoke кешированной статической лямбды. Имена локалов скоупятся по типу цели/элемента,
+    // как в EmitArrayMapLoop (вложенные лямбды, CS0136).
+    private static string EmitInlineCollectionLoop(
     CollectionMapping mapping,
     string sourceExpression,
     EmitContext context)
     {
         var scope = mapping.TargetType.SafeIdentifier;
+        var elementRuntime = mapping.ElementTypeName.Runtime;
         var itemParam = $"__item_{mapping.ElementTypeName.SafeIdentifier}";
         var itemMapping = EmitValue(mapping.ElementMapping, itemParam, context);
 
         var collectionParam = $"__collection_{scope}";
         var destinationLocal = $"__destination_{scope}";
         var indexLocal = $"__i_{scope}";
-        var countLocal = $"__count_{scope}";
 
-        var destinationRuntime = mapping.ElementTypeName.Runtime + "[]";
+        var isList = mapping.InlineDestination == CollectionInlineDestination.List;
+        var destinationRuntime = isList
+            ? $"global::System.Collections.Generic.List<{elementRuntime}>"
+            : elementRuntime + "[]";
+
+        // Размер — прямо source.Count/source.Length в условии цикла: JIT узнаёт паттерн
+        // и элиминирует bounds-checks индексатора; hoisting в локал ломает паттерн (замерено).
+        var sizeAccess = mapping.SourceShape == CollectionSourceShape.Array
+            ? $"{collectionParam}.Length"
+            : $"{collectionParam}.Count";
+
+        var creation = isList
+            ? $"new global::System.Collections.Generic.List<{elementRuntime}>({sizeAccess})"
+            : ArrayCreationWithLength(elementRuntime + "[]", sizeAccess);
+
+        var store = isList
+            ? $"{destinationLocal}.Add({itemMapping});"
+            : $"{destinationLocal}[{indexLocal}] = {itemMapping};";
 
         string body;
         if (mapping.SourceShape is CollectionSourceShape.Array or CollectionSourceShape.Indexed)
         {
-            var sizeMember = mapping.SourceShape == CollectionSourceShape.Array ? "Length" : "Count";
             body =
-                $"var {countLocal} = {collectionParam}.{sizeMember}; " +
-                $"var {destinationLocal} = {ArrayCreationWithLength(destinationRuntime, countLocal)}; " +
-                $"for (var {indexLocal} = 0; {indexLocal} < {countLocal}; {indexLocal}++) {{ " +
+                $"var {destinationLocal} = {creation}; " +
+                $"for (var {indexLocal} = 0; {indexLocal} < {sizeAccess}; {indexLocal}++) {{ " +
                 $"var {itemParam} = {collectionParam}[{indexLocal}]; " +
-                $"{destinationLocal}[{indexLocal}] = {itemMapping}; " +
+                $"{store} " +
                 $"}} " +
                 $"return {destinationLocal};";
         }
         else
         {
             body =
-                $"var {destinationLocal} = {ArrayCreationWithLength(destinationRuntime, $"{collectionParam}.Count")}; " +
+                $"var {destinationLocal} = {creation}; " +
                 $"var {indexLocal} = 0; " +
                 $"foreach (var {itemParam} in {collectionParam}) {{ " +
-                $"{destinationLocal}[{indexLocal}] = {itemMapping}; " +
+                $"{store} " +
                 $"{indexLocal}++; " +
                 $"}} " +
                 $"return {destinationLocal};";

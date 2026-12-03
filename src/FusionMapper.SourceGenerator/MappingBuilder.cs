@@ -875,16 +875,27 @@ class MappingBuilder(Compilation compilation)
         else if (target is IArrayTypeSymbol { IsSZArray: true } &&
                  source is not IArrayTypeSymbol)
         {
-            // Преобразование элементов из не-массивного источника: MapCollection
-            // с точной аллокацией по Count вместо Select-итератора collection expression.
-            plan = plan with { MethodBodyCreation = CollectionCreationKind.CollectionMapLoop };
+            // Преобразование элементов из не-массивного источника: sized — специализированный
+            // inline-цикл (точная аллокация по Count), неизвестный размер — MapCollection
+            // с LINQ ToArray вместо Select-итератора collection expression.
+            plan = plan with
+            {
+                MethodBodyCreation = sourceShape == CollectionSourceShape.Unknown
+                    ? CollectionCreationKind.CollectionMapLoop
+                    : CollectionCreationKind.InlineCollectionMapLoop
+            };
         }
         else if (target is INamedTypeSymbol { IsGenericType: true } listTarget &&
                  SymbolEqualityComparer.Default.Equals(listTarget.ConstructedFrom, listOfT))
         {
-            // List<T> с преобразованием элементов: MapList с предвыделением ёмкости
-            // по Count вместо Select-итератора и роста списка в collection expression.
-            plan = plan with { MethodBodyCreation = CollectionCreationKind.ListMapLoop };
+            // List<T> с преобразованием элементов: sized — inline-цикл с предвыделением
+            // ёмкости по Count, неизвестный размер — MapList (рост списка).
+            plan = plan with
+            {
+                MethodBodyCreation = sourceShape == CollectionSourceShape.Unknown
+                    ? CollectionCreationKind.ListMapLoop
+                    : CollectionCreationKind.InlineCollectionMapLoop
+            };
         }
         else if (IsReadOnlyCollectionInterface(target))
         {
@@ -896,7 +907,7 @@ class MappingBuilder(Compilation compilation)
             {
                 MethodBodyCreation = sourceShape == CollectionSourceShape.Unknown
                     ? CollectionCreationKind.CollectionMapLoop
-                    : CollectionCreationKind.ReadOnlyInterfaceMapLoop
+                    : CollectionCreationKind.InlineCollectionMapLoop
             };
         }
 
@@ -907,7 +918,11 @@ class MappingBuilder(Compilation compilation)
             ElementTypeName = typeModelCache.GetOrAdd(targetElement, TypeModel.Create),
             ElementMapping = elementMapping,
             Plan = plan,
-            SourceShape = sourceShape
+            SourceShape = sourceShape,
+            InlineDestination = target is INamedTypeSymbol { IsGenericType: true } inlineListTarget &&
+                SymbolEqualityComparer.Default.Equals(inlineListTarget.ConstructedFrom, listOfT)
+                    ? CollectionInlineDestination.List
+                    : CollectionInlineDestination.Array
         };
     }
 
