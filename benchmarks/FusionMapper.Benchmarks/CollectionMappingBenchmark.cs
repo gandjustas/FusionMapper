@@ -29,19 +29,23 @@ public class CollectionMappingBenchmark
         _mapperly = new MapperlyMapper();
     }
 
+    // Optimal hand-written baseline: pre-sized loop, no LINQ iterator — the true
+    // lower bound the generated path is compared against.
     [Benchmark(Baseline = true)]
     public CollectionDestination ManualMapping()
     {
-        var dest = new CollectionDestination
+        var items = new List<SimpleDestination>(_source.Items.Count);
+        foreach (var s in _source.Items)
         {
-            Items = [.. _source.Items.Select(s => new SimpleDestination
+            items.Add(new SimpleDestination
             {
                 Id = s.Id,
                 Name = s.Name,
                 Price = s.Price
-            })]
-        };
-        return dest;
+            });
+        }
+
+        return new CollectionDestination { Items = items };
     }
 
     [Benchmark]
