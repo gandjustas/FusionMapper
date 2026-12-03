@@ -39,6 +39,11 @@ dotnet_diagnostic.Proj0244.severity = none
 # the child-element form is the documented pattern.
 dotnet_diagnostic.Proj0052.severity = none
 
+# FusionMapper references the analyzer projects with ReferenceOutputAssembly=false purely for
+# build ordering, so a standalone `dotnet pack` on a clean clone still produces their DLLs.
+# They are libraries, not executables, and are packed into analyzers/dotnet/cs — not referenced.
+dotnet_diagnostic.Proj1300.severity = none
+
 # The repository intentionally keeps the default NuGet configuration and an unpinned SDK
 # (global.json only configures the test runner).
 dotnet_diagnostic.Proj0300.severity = none

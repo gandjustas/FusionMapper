@@ -45,16 +45,21 @@
     </ItemGroup>
   </Target>
 
-  <!-- Builds the analyzer assemblies before pack so their DLLs are always found, even for a
-       standalone `dotnet pack` on a clean clone. A ProjectReference is not used: the library must
-       not reference the analyzer assemblies, and build-order-only references trip
-       DotNetProjectFile.Analyzers (Proj1300). CodeFixes ships separately from the generator so the
-       compiler never loads Workspaces just to run the generator. -->
+  <!-- Build-order-only references: MSBuild restores and builds the analyzer projects even for a
+       standalone `dotnet pack` on a clean clone, and does not flow this project's TargetFramework
+       into them. ReferenceOutputAssembly=false keeps the analyzer assemblies out of the library's
+       references; the DLLs are packed manually below. CodeFixes ships separately from the generator
+       so the compiler never loads Workspaces just to run the generator. -->
+  <ItemGroup>
+    <ProjectReference Include="../FusionMapper.CodeFixes/FusionMapper.CodeFixes.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+    <ProjectReference Include="../FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+  </ItemGroup>
+
   <Target Name="IncludeGeneratorInPackage" BeforeTargets="_GetPackageFiles">
-    <MSBuild
-      Projects="$(MSBuildThisFileDirectory)../FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj;$(MSBuildThisFileDirectory)../FusionMapper.CodeFixes/FusionMapper.CodeFixes.csproj"
-      Targets="Build"
-      Properties="Configuration=$(Configuration)" />
     <ItemGroup>
       <None
         Include="$(MSBuildThisFileDirectory)../$(SourceGenerator)/bin/$(Configuration)/netstandard2.0/$(SourceGenerator).dll"
