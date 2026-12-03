@@ -38,7 +38,14 @@ static class SourceEmitter
                         var destination = new TTarget[list.Count];
                         for (var __i = 0; __i < list.Count; __i++)
                         {
-                            destination[__i] = itemMapper(list[__i]);
+                            try
+                            {
+                                destination[__i] = itemMapper(list[__i]);
+                            }
+                            catch (global::System.Exception __ex)
+                            {
+                                throw ElementError(__i, __ex);
+                            }
                         }
                         return destination;
                     }
@@ -49,7 +56,15 @@ static class SourceEmitter
                         var __i = 0;
                         foreach (var __item in source)
                         {
-                            destination[__i++] = itemMapper(__item);
+                            try
+                            {
+                                destination[__i] = itemMapper(__item);
+                            }
+                            catch (global::System.Exception __ex)
+                            {
+                                throw ElementError(__i, __ex);
+                            }
+                            __i++;
                         }
                         return destination;
                     }
@@ -66,7 +81,14 @@ static class SourceEmitter
                         var destination = new global::System.Collections.Generic.List<TTarget>(list.Count);
                         for (var __i = 0; __i < list.Count; __i++)
                         {
-                            destination.Add(itemMapper(list[__i]));
+                            try
+                            {
+                                destination.Add(itemMapper(list[__i]));
+                            }
+                            catch (global::System.Exception __ex)
+                            {
+                                throw ElementError(__i, __ex);
+                            }
                         }
                         return destination;
                     }
@@ -74,11 +96,32 @@ static class SourceEmitter
                     var result = source is global::System.Collections.Generic.IReadOnlyCollection<TSource> knownSize
                         ? new global::System.Collections.Generic.List<TTarget>(knownSize.Count)
                         : new global::System.Collections.Generic.List<TTarget>();
+                    var __index = 0;
                     foreach (var __item in source)
                     {
-                        result.Add(itemMapper(__item));
+                        try
+                        {
+                            result.Add(itemMapper(__item));
+                        }
+                        catch (global::System.Exception __ex)
+                        {
+                            throw ElementError(__index, __ex);
+                        }
+                        __index++;
                     }
                     return result;
+                }
+
+                [global::System.CodeDom.Compiler.GeneratedCodeAttribute("{{AssemblyName}}", "{{AssemblyVersion}}")]
+                private static global::FusionMapper.MappingException ElementError(int __index, global::System.Exception __exception)
+                {
+                    var __path = "[" + __index.ToString(global::System.Globalization.CultureInfo.InvariantCulture) + "]";
+                    if (__exception is global::FusionMapper.MappingException { PropertyPath: var __innerPath } && __innerPath != "(root)")
+                    {
+                        __path += "." + __innerPath;
+                    }
+
+                    return new global::FusionMapper.MappingException("Mapping failed at element " + __path + ".", __exception) { PropertyPath = __path };
                 }
 
                 [global::System.CodeDom.Compiler.GeneratedCodeAttribute("{{AssemblyName}}", "{{AssemblyVersion}}")]
@@ -155,6 +198,9 @@ static class SourceEmitter
                 
                     [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.StaticField, Name = "projector")]
                     public static extern ref global::System.Linq.Expressions.Expression<global::System.Func<TSource, TTarget>> Projector(global::FusionMapper.FusionMapper<TSource, TTarget> t);
+
+                    [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.StaticField, Name = "tryMapper")]
+                    public static extern ref global::System.Func<TSource, global::FusionMapper.MappingResult<TTarget>> TryMapper(global::FusionMapper.FusionMapper<TSource, TTarget> t);
                 }
                 """);
         }
@@ -193,6 +239,9 @@ static class SourceEmitter
 
                     [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Field, Name = "{{accessorFields.ProjectionValueField}}")]
                     public static extern ref global::System.Linq.IQueryable<T> GetQueryable(in global::FusionMapper.FusionProjection<T> t);
+
+                    [global::System.Runtime.CompilerServices.UnsafeAccessor(global::System.Runtime.CompilerServices.UnsafeAccessorKind.Field, Name = "{{accessorFields.TrySourceValueField}}")]
+                    public static extern ref T GetTryValue(in global::FusionMapper.FusionTrySource<T> t);
                 }
 
                 static file class Interceptors
@@ -279,6 +328,10 @@ static class SourceEmitter
                 AppendSourceToExistingMethod(sb, source, target, methodName);
                 break;
 
+            case CallKind.TrySourceTo:
+                AppendTrySourceToMethod(sb, source, target, methodName);
+                break;
+
             case CallKind.ProjectionTo:
                 AppendProjectionToMethod(sb, source, target, methodName);
                 break;
@@ -324,6 +377,25 @@ static class SourceEmitter
             """);
     }
 
+    private static void AppendTrySourceToMethod(
+        StringBuilder sb,
+        TypeModel source,
+        TypeModel target,
+        string methodName)
+    {
+        var receiver = $"global::FusionMapper.{FusionMapperInterceptorGenerator.FusionTrySourceType}";
+
+        sb.AppendLine($$"""
+                    public static global::FusionMapper.MappingResult<{{target.Signature}}> {{methodName}}(this in {{receiver}}<{{source.Signature}}> receiver)
+                    {
+            """);
+        AppendGetTrySource(sb, source);
+        sb.AppendLine($$"""
+                        return global::{{AssemblyName}}.Generated.{{methodName}}(source);
+                    }
+            """);
+    }
+
     private static void AppendProjectionToMethod(
         StringBuilder sb,
         TypeModel source,
@@ -359,6 +431,21 @@ static class SourceEmitter
         }
     }
 
+    private static void AppendGetTrySource(StringBuilder sb, TypeModel source)
+    {
+        if (source.Annotation != NullableAnnotation.NotAnnotated)
+        {
+            sb.AppendLine("#pragma warning disable CS8620");
+        }
+        Indent(sb, 3);
+        sb.AppendLine($"ref {source.Signature} source = ref SourceAccessor<{source.Signature}>.GetTryValue(in receiver);");
+
+        if (source.Annotation != NullableAnnotation.NotAnnotated)
+        {
+            sb.AppendLine("#pragma warning restore CS8620");
+        }
+    }
+
     private static void AppendIndented(StringBuilder sb, IEnumerable<string> lines, int level)
     {
         foreach (var line in lines)
@@ -380,6 +467,15 @@ static class SourceEmitter
                 case CallKind.SourceTo:
                     AppendGeneratedMethodAttributes(sb, 1);
                     sb.AppendLine($"    public static {target.Signature} {methodName}({source.Signature} source)");
+                    sb.AppendLine("    {");
+                    AppendIndented(sb, code.AsImmutableArray(), 2);
+                    sb.AppendLine("    }");
+                    sb.AppendLine();
+                    break;
+
+                case CallKind.TrySourceTo:
+                    AppendGeneratedMethodAttributes(sb, 1);
+                    sb.AppendLine($"    public static global::FusionMapper.MappingResult<{target.Signature}> {methodName}({source.Signature} source)");
                     sb.AppendLine("    {");
                     AppendIndented(sb, code.AsImmutableArray(), 2);
                     sb.AppendLine("    }");
@@ -426,6 +522,10 @@ static class SourceEmitter
                 sb.AppendLine($"{accessorType}.Assigner(null!) = {methodName};");
                 break;
 
+            case CallKind.TrySourceTo:
+                sb.AppendLine($"{accessorType}.TryMapper(null!) = {methodName};");
+                break;
+
             case CallKind.ProjectionTo:
                 sb.AppendLine($"{accessorType}.Projector(null!) = {methodName};");
                 break;
@@ -451,6 +551,10 @@ static class SourceEmitter
                 sb.AppendLine($"SetField({mapperType}, \"assigner\", {methodName});");
                 break;
 
+            case CallKind.TrySourceTo:
+                sb.AppendLine($"SetField({mapperType}, \"tryMapper\", {methodName});");
+                break;
+
             case CallKind.ProjectionTo:
                 sb.AppendLine($"SetField({mapperType}, \"projector\", {methodName});");
                 break;
@@ -473,6 +577,7 @@ static class SourceEmitter
         {
             CallKind.SourceTo => "Map",
             CallKind.SourceToExisting => "Map",
+            CallKind.TrySourceTo => "TryMap",
             CallKind.ProjectionTo => "Project",
             _ => "Map"
         };

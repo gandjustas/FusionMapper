@@ -6,6 +6,7 @@ static class FusionAccessorMetadata
 {
     private const string FusionSourceMetadataName = "FusionMapper.FusionSource`1";
     private const string FusionProjectionMetadataName = "FusionMapper.FusionProjection`1";
+    private const string FusionTrySourceMetadataName = "FusionMapper.FusionTrySource`1";
     private const string ValueParameterName = "value";
 
     public static AccessorFieldNames Resolve(Compilation compilation)
@@ -20,11 +21,18 @@ static class FusionAccessorMetadata
             FusionProjectionMetadataName,
             ValueParameterName);
 
+        var (trySourceField, trySourceResolved) = ResolveBackingFieldName(
+            compilation,
+            FusionTrySourceMetadataName,
+            ValueParameterName);
+
         return new AccessorFieldNames(
             sourceField,
             projectionField,
+            trySourceField,
             sourceResolved,
-            projectionResolved);
+            projectionResolved,
+            trySourceResolved);
     }
 
     private static (string Name, bool Resolved) ResolveBackingFieldName(

@@ -13,6 +13,7 @@ enum CallKind
 {
     SourceTo,
     SourceToExisting,
+    TrySourceTo,
     ProjectionTo
 }
 
@@ -55,12 +56,16 @@ readonly record struct Interceptable(
 readonly record struct AccessorFieldNames(
     string SourceValueField,
     string ProjectionValueField,
+    string TrySourceValueField,
     bool SourceValueFieldResolved,
-    bool ProjectionValueFieldResolved)
+    bool ProjectionValueFieldResolved,
+    bool TrySourceValueFieldResolved)
 {
     public static AccessorFieldNames Fallback { get; } = new(
         "<value>P",
         "<value>P",
+        "<value>P",
+        false,
         false,
         false);
 }
