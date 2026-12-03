@@ -30,7 +30,7 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
     public static readonly DiagnosticDescriptor UnsupportedInExpressionTree = new(
         id: "FMAP002",
         title: "Unsupported mapping inside expression tree",
-        messageFormat: "Unsupported Map<{0}>().To<{1}>(existing) inside expression tree",
+        messageFormat: "Unsupported {0} inside expression tree",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -60,6 +60,46 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
             "or set <FusionMapperSuppressUnmappedWarnings>true</FusionMapperSuppressUnmappedWarnings> to suppress.",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor NoMatchingMembersRule = new(
+        id: "FMAP006",
+        title: "No source members match the target",
+        messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
+        category: "FusionMapper",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor RecursiveMappingRule = new(
+        id: "FMAP007",
+        title: "Recursive mapping",
+        messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
+        category: "FusionMapper",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor UnsupportedCollectionRule = new(
+        id: "FMAP008",
+        title: "Cannot materialize target collection",
+        messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
+        category: "FusionMapper",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor NoSuitableConstructorRule = new(
+        id: "FMAP009",
+        title: "No suitable constructor or required members are not mapped",
+        messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
+        category: "FusionMapper",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor UnsupportedExistingTargetRule = new(
+        id: "FMAP010",
+        title: "Mapping into an existing instance is not supported",
+        messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
+        category: "FusionMapper",
+        defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
     private const string IncompatibleMappingRuleId = "FMAP001";
@@ -131,7 +171,10 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
             }
 
             var effectiveSeverity = interceptorsActive ||
-                diagnostic.Descriptor.Id is not (IncompatibleMappingRuleId or UnsupportedInExpressionTreeRuleId)
+                diagnostic.Descriptor.Id is not (
+                    IncompatibleMappingRuleId or
+                    UnsupportedInExpressionTreeRuleId or
+                    "FMAP006" or "FMAP007" or "FMAP008" or "FMAP009" or "FMAP010")
                     ? default(DiagnosticSeverity?)
                     : DiagnosticSeverity.Warning;
 
@@ -356,20 +399,14 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                 diagnostics.Add(new(
                     UnsupportedInExpressionTree,
                     location,
-                    sourceType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
-                    targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)));
+                    $"Map<{sourceType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)}>().To<{targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)}>(existing)"));
             }
             else if (kind == CallKind.TrySourceTo)
             {
-                return new RawCandidate(
-                    kind, isInsideExpresionTree,
-                    null, null, null, null,
-                    ImmutableArray.Create(new GeneratorDiagnostic(
-                        IncompatibleMappingRule,
-                        location,
-                        sourceType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
-                        targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
-                        "TryMap is not supported inside expression trees.")));
+                diagnostics.Add(new(
+                    UnsupportedInExpressionTree,
+                    location,
+                    $"TryMap().To<{targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat)}>()"));
             }
             else
             {
@@ -389,7 +426,7 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         }
         catch (MappingGenerationException ex)
         {
-            diagnostics.Add(new(IncompatibleMappingRule,
+            diagnostics.Add(new(ex.Descriptor,
                 location,
                 sourceType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
                 targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),

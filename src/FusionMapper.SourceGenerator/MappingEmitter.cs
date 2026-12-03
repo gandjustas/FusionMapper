@@ -90,7 +90,8 @@ internal static class MappingEmitter
         {
             throw new MappingGenerationException(
                 $"Cannot materialize collection '{unsupportedCollection.TargetType.FullName}'. " +
-                "The target collection does not have a suitable constructor, Add or AddRange.");
+                "The target collection does not have a suitable constructor, Add or AddRange.",
+                FusionMapperInterceptorGenerator.UnsupportedCollectionRule);
         }
     }
 
@@ -142,7 +143,8 @@ internal static class MappingEmitter
                     if (statements.Count == 0)
                     {
                         throw new MappingGenerationException(
-                            $"Mapping into an existing instance of '{objectMapping.TargetType.FullName}' is not supported.");
+                            $"Mapping into an existing instance of '{objectMapping.TargetType.FullName}' is not supported.",
+                            FusionMapperInterceptorGenerator.UnsupportedExistingTargetRule);
                     }
 
                     foreach (var statement in statements)
@@ -648,7 +650,8 @@ internal static class MappingEmitter
 
             CollectionCreationKind.Unsupported =>
                 throw new MappingGenerationException(
-                    $"Cannot materialize collection '{mapping.TargetType.FullName}'."),
+                    $"Cannot materialize collection '{mapping.TargetType.FullName}'.",
+                    FusionMapperInterceptorGenerator.UnsupportedCollectionRule),
 
             _ => throw new InvalidOperationException()
         };

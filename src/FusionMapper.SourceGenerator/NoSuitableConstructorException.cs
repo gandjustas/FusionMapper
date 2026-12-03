@@ -1,3 +1,4 @@
 namespace FusionMapper.SourceGenerator;
 
-internal sealed class NoSuitableConstructorException(string message) : MappingGenerationException(message) { }
+internal sealed class NoSuitableConstructorException(string message)
+    : MappingGenerationException(message, FusionMapperInterceptorGenerator.NoSuitableConstructorRule) { }

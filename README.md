@@ -76,11 +76,18 @@ Mappings are validated at compile time:
 
 | Code | Severity | Meaning |
 | :--- | :--- | :--- |
-| **FMAP001** | Error¹ / Warning¹ | Cannot generate mapping: incompatible types, no suitable constructor, recursion, unfillable `required`/`init` members. |
-| **FMAP002** | Error¹ / Warning¹ | `Map().To(existing)` inside an expression tree. |
+| **FMAP001** | Error¹ / Warning¹ | Cannot generate mapping: incompatible types. |
+| **FMAP002** | Error¹ / Warning¹ | Unsupported call inside an expression tree: `Map().To(existing)` or `TryMap().To<T>()`. |
 | **FMAP003** | Warning | Anonymous source/target type. |
 | **FMAP004** | Warning | Cannot resolve backing field for the `UnsafeAccessor` fast path; a fallback is used. |
 | **FMAP005** | Warning | Target members have no matching source members and will keep their default values. |
+| **FMAP006** | Error¹ / Warning¹ | None of the source members could be matched to the target. |
+| **FMAP007** | Error¹ / Warning¹ | Recursive/cyclic mapping detected. |
+| **FMAP008** | Error¹ / Warning¹ | Target collection cannot be materialized (no suitable constructor, `Add` or `AddRange`). |
+| **FMAP009** | Error¹ / Warning¹ | No suitable constructor, or `required`/`init` members cannot be filled. |
+| **FMAP010** | Error¹ / Warning¹ | Mapping into an existing instance is not supported (no writable members). |
+
+See [docs/diagnostics.md](docs/diagnostics.md) for fix-it examples per code.
 
 ¹ **Error** when the interceptor path owns the call (.NET 9+); **warning** with the runtime fallback (.NET 8 or `EnableFusionMapperInterceptor=false`) — the call compiles and fails fast at runtime with `MappingException`.
 
@@ -115,6 +122,16 @@ For `IQueryable` projections an expression-tree mapper is registered at startup 
 ## Examples
 
 [CleanArchitecture](https://github.com/gandjustas/FusionMapper/tree/main/examples/CleanArchitecture) — AutoMapper 16 → FusionMapper migration of Jason Taylor's Clean Architecture template: DI registration and 3 profiles deleted, EF `ProjectTo` → `Project().To<>()`.
+
+## Documentation
+
+- [Mapping conventions](docs/mapping.md) — member matching, flattening, nullability, constructors, collections, aggregates.
+- [Fallible mapping (TryMap)](docs/trymap.md) — `MappingResult<T>` and structured `MappingError`.
+- [Queryable projections](docs/projections.md) — EF Core `Project().To<T>()`.
+- [Diagnostics](docs/diagnostics.md) — every FMAP code with fix-it examples.
+- [Performance](docs/performance.md) — allocation budgets, NativeAOT smoke, benchmarks.
+- [Testing](docs/testing.md) — unit-testing mappings and allocation gates.
+- [Cookbook](docs/cookbook.md) — CQRS, EF Core, tracked-entity updates, batch pipelines.
 
 ## License
 

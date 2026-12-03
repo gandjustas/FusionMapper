@@ -108,7 +108,7 @@ public class GeneratorRegressionTests
             .GetRunResult();
 
         var diagnostics = runResult.Diagnostics
-            .Where(d => d.Id == "FMAP001")
+            .Where(d => d.Id == "FMAP006")
             .ToArray();
 
         await Assert.That(diagnostics).IsNotEmpty();
