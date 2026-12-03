@@ -31,6 +31,18 @@ static class SourceEmitter
                 [global::System.CodeDom.Compiler.GeneratedCodeAttribute("{{AssemblyName}}", "{{AssemblyVersion}}")]
                 internal static TTarget[] MapCollection<TSource, TTarget>(global::System.Collections.Generic.IEnumerable<TSource> source, global::System.Func<TSource, TTarget> itemMapper)
                 {
+                    // Indexer loop over IReadOnlyList<T>: foreach through the IEnumerable<T>
+                    // parameter would box List<T>'s struct enumerator on every call.
+                    if (source is global::System.Collections.Generic.IReadOnlyList<TSource> list)
+                    {
+                        var destination = new TTarget[list.Count];
+                        for (var __i = 0; __i < list.Count; __i++)
+                        {
+                            destination[__i] = itemMapper(list[__i]);
+                        }
+                        return destination;
+                    }
+
                     if (source is global::System.Collections.Generic.IReadOnlyCollection<TSource> knownSize)
                     {
                         var destination = new TTarget[knownSize.Count];
@@ -44,6 +56,29 @@ static class SourceEmitter
 
                     return global::System.Linq.Enumerable.ToArray(
                         global::System.Linq.Enumerable.Select(source, itemMapper));
+                }
+
+                [global::System.CodeDom.Compiler.GeneratedCodeAttribute("{{AssemblyName}}", "{{AssemblyVersion}}")]
+                internal static global::System.Collections.Generic.List<TTarget> MapList<TSource, TTarget>(global::System.Collections.Generic.IEnumerable<TSource> source, global::System.Func<TSource, TTarget> itemMapper)
+                {
+                    if (source is global::System.Collections.Generic.IReadOnlyList<TSource> list)
+                    {
+                        var destination = new global::System.Collections.Generic.List<TTarget>(list.Count);
+                        for (var __i = 0; __i < list.Count; __i++)
+                        {
+                            destination.Add(itemMapper(list[__i]));
+                        }
+                        return destination;
+                    }
+
+                    var result = source is global::System.Collections.Generic.IReadOnlyCollection<TSource> knownSize
+                        ? new global::System.Collections.Generic.List<TTarget>(knownSize.Count)
+                        : new global::System.Collections.Generic.List<TTarget>();
+                    foreach (var __item in source)
+                    {
+                        result.Add(itemMapper(__item));
+                    }
+                    return result;
                 }
 
                 [global::System.CodeDom.Compiler.GeneratedCodeAttribute("{{AssemblyName}}", "{{AssemblyVersion}}")]
