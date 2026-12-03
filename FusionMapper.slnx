@@ -13,4 +13,7 @@
     <Project Path="tests/FusionMapper.Tests/FusionMapper.Tests.csproj" />
     <Project Path="tests/FusionMapper.SourceGenerator.Tests/FusionMapper.SourceGenerator.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/FusionMapper.Migration/FusionMapper.Migration.csproj" />
+  </Folder>
 </Solution>

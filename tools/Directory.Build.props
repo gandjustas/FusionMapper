@@ -1,0 +1,17 @@
+<Project>
+
+  <!--
+    Experimental migration tooling. Imports the repository-wide defaults, then relaxes
+    warning-as-error for the tool scope only: this is a fast-moving developer tool on a
+    long-lived branch, not a shipped package. Tighten before merging to main.
+  -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>
