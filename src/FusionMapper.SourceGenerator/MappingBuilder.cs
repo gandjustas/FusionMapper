@@ -533,6 +533,13 @@ class MappingBuilder(Compilation compilation)
             // с точной аллокацией по Count вместо Select-итератора collection expression.
             plan = plan with { MethodBodyCreation = CollectionCreationKind.CollectionMapLoop };
         }
+        else if (target is INamedTypeSymbol { IsGenericType: true } listTarget &&
+                 SymbolEqualityComparer.Default.Equals(listTarget.ConstructedFrom, listOfT))
+        {
+            // List<T> с преобразованием элементов: MapList с предвыделением ёмкости
+            // по Count вместо Select-итератора и роста списка в collection expression.
+            plan = plan with { MethodBodyCreation = CollectionCreationKind.ListMapLoop };
+        }
 
         return new CollectionMapping
         {

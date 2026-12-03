@@ -226,6 +226,12 @@ internal enum CollectionCreationKind
     /// массив: MapCollection с Count-фастпасом вместо Select-итератора.
     /// </summary>
     CollectionMapLoop,
+
+    /// <summary>
+    /// Преобразование элементов в List&lt;T&gt;: MapList с предвыделением ёмкости
+    /// по Count вместо Select-итератора и роста списка в collection expression.
+    /// </summary>
+    ListMapLoop,
 }
 
 internal enum CollectionMutationKind

@@ -352,12 +352,19 @@ internal static class MappingEmitter
             "__item",
             EmitContext.MethodBody);
 
-        var selectExpression = itemMapping == "__item"
-            ? sourceExpression
-            : $"global::System.Linq.Enumerable.Select({sourceExpression}, static __item => {itemMapping})";
-
-        yield return
-            $"var __mappedItems = global::System.Linq.Enumerable.ToList<{mapping.ElementTypeName.Runtime}>({selectExpression});";
+        // Материализация до Clear: сбой на элементе не должен оставить цель частично очищенной.
+        if (itemMapping == "__item")
+        {
+            yield return
+                $"var __mappedItems = global::System.Linq.Enumerable.ToList<{mapping.ElementTypeName.Runtime}>({sourceExpression});";
+        }
+        else
+        {
+            yield return
+                $"var __mappedItems = Generated.MapList({sourceExpression}, " +
+                $"new global::System.Func<{mapping.ElementMapping.SourceType.Runtime}, {mapping.ElementTypeName.Runtime}>" +
+                $"(static __item => {itemMapping}));";
+        }
 
         yield return $"{targetExpression}.Clear();";
 
@@ -586,6 +593,9 @@ internal static class MappingEmitter
             CollectionCreationKind.CollectionMapLoop =>
                 EmitCollectionMapLoop(mapping, sourceExpression, context),
 
+            CollectionCreationKind.ListMapLoop =>
+                EmitListMapLoop(mapping, sourceExpression),
+
             CollectionCreationKind.EnumerableConstructor =>
                 $"new {mapping.TargetType.Runtime}({itemsExpression})",
 
@@ -657,6 +667,23 @@ internal static class MappingEmitter
         // с типом источника.
         return
             $"Generated.MapCollection({sourceExpression}, " +
+            $"new global::System.Func<{mapping.ElementMapping.SourceType.Runtime}, {mapping.ElementTypeName.Runtime}>" +
+            $"(static __item => {itemMapping}))";
+    }
+
+    // Явно типизированный делегат — как в EmitCollectionMapLoop: сохраняет контекст
+    // целевого типа для неявных элементных конверсий внутри лямбды.
+    private static string EmitListMapLoop(
+        CollectionMapping mapping,
+        string sourceExpression)
+    {
+        var itemMapping = EmitValue(
+            mapping.ElementMapping,
+            "__item",
+            EmitContext.MethodBody);
+
+        return
+            $"Generated.MapList({sourceExpression}, " +
             $"new global::System.Func<{mapping.ElementMapping.SourceType.Runtime}, {mapping.ElementTypeName.Runtime}>" +
             $"(static __item => {itemMapping}))";
     }
