@@ -40,13 +40,17 @@ if (!result.IsSuccess)
 {
     // result.Error.Code:         "mapping.rejected" — FusionMapper rejected the value or pair
     //                            "mapping.failed"   — user code threw (e.g. constructor validation)
-    // result.Error.PropertyPath: "(root)" or a collection element index, e.g. "[3]"
+    // result.Error.PropertyPath: full path, e.g. "Customer.Address.City", "Items[3].Color",
+    //                            "Items[bad].City" — or "(root)" if the destination ctor threw
     // result.Error.Exception:    the original exception
     logger.LogWarning(result.Error.Exception, "Mapping failed at {Path}", result.Error.PropertyPath);
 }
 ```
 
-`TryMap` follows the same conventions as `Map` and allocates only the destination on the success path. It is not supported inside expression trees — use `Project().To<T>()` for queries.
+`TryMap` follows the same conventions as `Map` and allocates only the destination on the success path —
+full path attribution adds no per-call allocations. Paths are identical in the interceptor path and the
+.NET 8 / interceptors-off runtime fallback. It is not supported inside expression trees — use
+`Project().To<T>()` for queries.
 
 ## What is mapped
 
@@ -56,7 +60,30 @@ if (!result.IsSuccess)
 - **Constructors** — the best constructor is selected automatically; `required` and `init` members are supported.
 - **Conversions** — implicit/explicit casts, enum ↔ string/int, `Nullable<T>` wrapping/unwrapping.
 - **Collections** — arrays, `List<T>`, `IEnumerable<T>`/`IList<T>`/`IReadOnlyList<T>`/`ICollection<T>`, and custom collections (via `IEnumerable<T>` constructor, `AddRange`, or `Add`). The generator picks the cheapest materialization at compile time (collection expressions, `ToArray`/`ToList`, constructor injection). Mapping into an existing object clears and refills the collection instead of replacing the reference.
+- **Dictionaries** — `Dictionary<K,V>`, `IDictionary<K,V>`, `IReadOnlyDictionary<K,V>` and custom dictionaries with a parameterless constructor and `Add(key, value)`. Keys and values are mapped with the same conventions; existing dictionaries are cleared and refilled in place.
 - **Aggregates** — by target naming convention: `Count`, `Any`, `All`, `Sum`, `Average`, `Max`, `Min`, `First`, `Last`, `FirstOrDefault`, `LastOrDefault`.
+
+## Escape hatches
+
+Conventions cover most pairs; two opt-in attributes handle the rest — no fluent configuration, everything stays compile-time:
+
+```csharp
+public class UserDto
+{
+    [FusionMapperProperty("Customer.Address.City")]   // explicit source path (rename / nested path)
+    public string? City { get; set; }
+}
+
+public static class Conversions
+{
+    [FusionMapperConversion]                          // user-defined conversion for decimal → Money
+    public static Money Map(decimal amount) => new Money(amount);
+}
+```
+
+`[FusionMapperProperty]` also applies to constructor parameters (positional records); an unresolvable
+path is a compile-time error (FMAP011). `[FusionMapperConversion]` methods are called as-is wherever
+the pair appears — members, collection elements, dictionary keys/values — and break recursive cycles.
 
 ```csharp
 public class OrderDto
@@ -68,7 +95,7 @@ public class OrderDto
 }
 ```
 
-**Not supported (by design):** manual configuration (`MapFrom`/`Ignore`/`ConvertUsing`), cyclic/recursive graphs, runtime polymorphism, anonymous types.
+**Not supported (by design):** fluent runtime configuration (profiles, `CreateMap`), cyclic/recursive graphs without a `[FusionMapperConversion]` to break the cycle, runtime polymorphism, anonymous types.
 
 ## Diagnostics
 
@@ -86,6 +113,18 @@ Mappings are validated at compile time:
 | **FMAP008** | Error¹ / Warning¹ | Target collection cannot be materialized (no suitable constructor, `Add` or `AddRange`). |
 | **FMAP009** | Error¹ / Warning¹ | No suitable constructor, or `required`/`init` members cannot be filled. |
 | **FMAP010** | Error¹ / Warning¹ | Mapping into an existing instance is not supported (no writable members). |
+| **FMAP011** | Error¹ / Warning¹ | `[FusionMapperProperty]` source path cannot be resolved. |
+
+Messages are actionable: FMAP011 names the failing path segment and suggests the closest member,
+FMAP005 names the closest source member per unmapped target member, FMAP007 prints the cycle.
+
+The package also ships IDE code fixes: mark unmapped members with `[FusionMapperIgnore]` (FMAP005),
+correct a mistyped `[FusionMapperProperty]` path (FMAP011), and scaffold a `[FusionMapperConversion]`
+method for pairs the conventions cannot handle (FMAP001/006/007, and FMAP011 when the path resolves
+but the types do not map).
+
+For CI audit, `<FusionMapperEmitMappingReport>true</FusionMapperEmitMappingReport>` emits a
+comment-only manifest of every generated pair and every type with unmapped members.
 
 See [docs/diagnostics.md](docs/diagnostics.md) for fix-it examples per code.
 

@@ -45,10 +45,24 @@
     </ItemGroup>
   </Target>
 
+  <!-- Builds the analyzer assemblies before pack so their DLLs are always found, even for a
+       standalone `dotnet pack` on a clean clone. A ProjectReference is not used: the library must
+       not reference the analyzer assemblies, and build-order-only references trip
+       DotNetProjectFile.Analyzers (Proj1300). CodeFixes ships separately from the generator so the
+       compiler never loads Workspaces just to run the generator. -->
   <Target Name="IncludeGeneratorInPackage" BeforeTargets="_GetPackageFiles">
+    <MSBuild
+      Projects="$(MSBuildThisFileDirectory)../FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj;$(MSBuildThisFileDirectory)../FusionMapper.CodeFixes/FusionMapper.CodeFixes.csproj"
+      Targets="Build"
+      Properties="Configuration=$(Configuration)" />
     <ItemGroup>
       <None
         Include="$(MSBuildThisFileDirectory)../$(SourceGenerator)/bin/$(Configuration)/netstandard2.0/$(SourceGenerator).dll"
+        Pack="true"
+        PackagePath="analyzers/dotnet/cs"
+        Visible="false" />
+      <None
+        Include="$(MSBuildThisFileDirectory)../FusionMapper.CodeFixes/bin/$(Configuration)/netstandard2.0/FusionMapper.CodeFixes.dll"
         Pack="true"
         PackagePath="analyzers/dotnet/cs"
         Visible="false" />

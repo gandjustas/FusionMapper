@@ -2,5 +2,6 @@
   <ItemGroup>
     <CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
     <CompilerVisibleProperty Include="FusionMapperSuppressUnmappedWarnings" />
+    <CompilerVisibleProperty Include="FusionMapperEmitMappingReport" />
   </ItemGroup>
 </Project>

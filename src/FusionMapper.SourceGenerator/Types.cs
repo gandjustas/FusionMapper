@@ -17,11 +17,25 @@ enum CallKind
     ProjectionTo
 }
 
-readonly record struct GeneratorDiagnostic(DiagnosticDescriptor Descriptor, Location? Location, EquatableArray<string> MessageArgs)
+/// <summary>
+/// Структурированные данные для CodeFixProvider'ов: имена типов/членов вместо парсинга сообщений.
+/// Record struct — value equality, чтобы не сломать incremental-кеширование генератора.
+/// </summary>
+readonly record struct DiagnosticProperty(string Key, string Value);
+
+readonly record struct GeneratorDiagnostic(
+    DiagnosticDescriptor Descriptor,
+    Location? Location,
+    EquatableArray<string> MessageArgs,
+    EquatableArray<DiagnosticProperty> Properties)
 {
-    public GeneratorDiagnostic(DiagnosticDescriptor Descriptor, Location? Location, params string[] MessageArgs) : this(Descriptor, Location, MessageArgs.ToImmutableArray())
+    public GeneratorDiagnostic(DiagnosticDescriptor Descriptor, Location? Location, params string[] MessageArgs)
+        : this(Descriptor, Location, MessageArgs.ToImmutableArray(), default)
     {
     }
+
+    public GeneratorDiagnostic WithProperties(params DiagnosticProperty[] properties) =>
+        this with { Properties = properties.ToImmutableArray() };
 }
 
 readonly record struct RawCandidate(

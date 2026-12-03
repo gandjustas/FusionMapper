@@ -1,8 +1,15 @@
 namespace FusionMapper;
 
-sealed class MappingPath
+sealed class MappingPath(bool withPaths = false)
 {
     private readonly Stack<PathElement> path = [];
+
+    /// <summary>
+    /// Атрибутировать сбои полными PropertyPath. Включается только для TryMap: обёртки
+    /// TryCatch/Block не транслируются провайдерами LINQ, поэтому projection-дерево и Map
+    /// остаются без них.
+    /// </summary>
+    public bool WithPaths { get; } = withPaths;
 
     void ThrowIfRecursive(PathElement p)
     {

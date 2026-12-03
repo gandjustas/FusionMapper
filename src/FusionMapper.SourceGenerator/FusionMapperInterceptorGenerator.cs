@@ -102,6 +102,16 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    public static readonly DiagnosticDescriptor UnresolvedExplicitSourcePathRule = new(
+        id: "FMAP011",
+        title: "Explicit source path cannot be resolved",
+        messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
+        category: "FusionMapper",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private const int MaxListedUnmappedMembers = 10;
+
     private const string IncompatibleMappingRuleId = "FMAP001";
     private const string UnsupportedInExpressionTreeRuleId = "FMAP002";
     private const string UnmappedTargetMembersRuleId = "FMAP005";
@@ -174,18 +184,39 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                 diagnostic.Descriptor.Id is not (
                     IncompatibleMappingRuleId or
                     UnsupportedInExpressionTreeRuleId or
-                    "FMAP006" or "FMAP007" or "FMAP008" or "FMAP009" or "FMAP010")
+                    "FMAP006" or "FMAP007" or "FMAP008" or "FMAP009" or "FMAP010" or "FMAP011")
                     ? default(DiagnosticSeverity?)
                     : DiagnosticSeverity.Warning;
 
             var messageArgs = diagnostic.MessageArgs.AsImmutableArray().OfType<object>().ToArray();
+
+            ImmutableDictionary<string, string?>? properties = null;
+            var reportedProperties = diagnostic.Properties.AsImmutableArray();
+            if (!reportedProperties.IsDefaultOrEmpty && reportedProperties.Length > 0)
+            {
+                var builder = ImmutableDictionary.CreateBuilder<string, string?>(StringComparer.Ordinal);
+                foreach (var property in reportedProperties)
+                {
+                    builder[property.Key] = property.Value;
+                }
+
+                properties = builder.ToImmutable();
+            }
+
             var reported = effectiveSeverity is { } severity
                 ? Diagnostic.Create(diagnostic.Descriptor, diagnostic.Location, severity,
-                    additionalLocations: null, properties: null, messageArgs)
-                : Diagnostic.Create(diagnostic.Descriptor, diagnostic.Location, messageArgs);
+                    additionalLocations: null, properties: properties, messageArgs)
+                : Diagnostic.Create(diagnostic.Descriptor, diagnostic.Location,
+                    additionalLocations: null, properties: properties, messageArgs);
 
             spc.ReportDiagnostic(reported);
         });
+
+        var emitMappingReport = context.AnalyzerConfigOptionsProvider
+            .Select(static (options, _) =>
+                options.GlobalOptions.TryGetValue("build_property.FusionMapperEmitMappingReport", out var value)
+                && value.Equals("true", StringComparison.OrdinalIgnoreCase))
+            .WithTrackingName(TrackingNames.EmitMappingReport);
 
         var mapped = candidates
             .Where(static c => c.Source is { IsAnonymous: false } && c.Target is { IsAnonymous: false } && c.MappingCode.HasValue)
@@ -203,6 +234,20 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
             spc.AddSource("FusionMapper.g.cs", SourceText.From(source, Encoding.UTF8));
 
         });
+
+        // Opt-in манифест для CI-аудита: какие пары сгенерированы и какие члены остались unmapped.
+        // Комментарий-only файл — без API surface и без runtime-стоимости.
+        context.RegisterImplementationSourceOutput(
+            mapped.Combine(anonymousLocations.Collect()).Combine(emitMappingReport),
+            static (spc, input) =>
+            {
+                var ((pairs, diagnostics), enabled) = input;
+                if (!enabled || pairs.Length == 0) return;
+
+                spc.AddSource(
+                    "FusionMapper.MappingReport.g.cs",
+                    SourceText.From(SourceEmitter.EmitMappingReport(pairs, diagnostics), Encoding.UTF8));
+            });
 
         var initialized = candidates
             .Where(static c => c.Source is { IsAnonymous: false } && c.Target is { IsAnonymous: false } && c.MappingCode.HasValue)
@@ -426,20 +471,49 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         }
         catch (MappingGenerationException ex)
         {
-            diagnostics.Add(new(ex.Descriptor,
+            var properties = new List<DiagnosticProperty>(ex.Properties)
+            {
+                new(DiagnosticProperties.SourceType, sourceType.ToDisplayString(CodeFixDisplayFormat.Type)),
+                new(DiagnosticProperties.TargetType, targetType.ToDisplayString(CodeFixDisplayFormat.Type))
+            };
+
+            diagnostics.Add(new GeneratorDiagnostic(
+                ex.Descriptor,
                 location,
                 sourceType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
                 targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
-                ex.Message));
+                ex.Message).WithProperties([.. properties]));
         }
 
         if (mapping is ObjectMapping { UnmappedMemberNames.Length: > 0 } objectMapping)
         {
-            diagnostics.Add(new(
+            // Подсказываем ближайшего source-кандидата: чаще всего это опечатка или другой регистр,
+            // и тогда [FusionMapperProperty] решает проблему без переименования.
+            var sourceNames = builder.GetReadableMemberNames(sourceType);
+            var described = objectMapping.UnmappedMemberNames.Select(name =>
+            {
+                var closest = MemberNameSimilarity.RankClosest(name, sourceNames, 1).FirstOrDefault();
+                return closest is { Length: > 0 } &&
+                    MemberNameSimilarity.Distance(name, closest) <= Math.Max(2, name.Length / 3)
+                    ? $"{name} (closest: {closest})"
+                    : name;
+            });
+
+            // Сообщение ограничиваем: на большом DTO список иначе нечитаем. В свойствах остаётся
+            // полный перечень, поэтому фикс покрывает все члены, а не только показанные.
+            var shown = described.Take(MaxListedUnmappedMembers).ToList();
+            var listed = objectMapping.UnmappedMemberNames.Length > MaxListedUnmappedMembers
+                ? string.Join(", ", shown) + $", … and {objectMapping.UnmappedMemberNames.Length - MaxListedUnmappedMembers} more"
+                : string.Join(", ", shown);
+
+            diagnostics.Add(new GeneratorDiagnostic(
                 UnmappedTargetMembersRule,
                 location,
                 targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
-                string.Join(", ", objectMapping.UnmappedMemberNames)));
+                listed)
+                .WithProperties(
+                    new(DiagnosticProperties.TargetType, targetType.ToDisplayString(CodeFixDisplayFormat.Type)),
+                    new(DiagnosticProperties.UnmappedMembers, string.Join(",", objectMapping.UnmappedMemberNames))));
         }
 
         var interceptLocation = isInsideExpresionTree

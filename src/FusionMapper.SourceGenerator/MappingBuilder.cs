@@ -44,6 +44,14 @@ class MappingBuilder(Compilation compilation)
     private readonly ConcurrentDictionary<(ITypeSymbol Source, ITypeSymbol Target), MappingGenerationException> failedMappingsCache =
         new(SymbolPairComparer.Instance);
 
+    private readonly ConcurrentDictionary<ITypeSymbol, (ITypeSymbol Key, ITypeSymbol Value)?> dictionaryElementsCache =
+        new(SymbolEqualityComparer.IncludeNullability);
+
+    // Сканируется лениво один раз на компиляцию; доступ только под buildGate.
+    private Dictionary<(ITypeSymbol Source, ITypeSymbol Target), IMethodSymbol>? userConversions;
+
+    private INamedTypeSymbol? dictionaryOfT;
+
     private readonly INamedTypeSymbol enumerableOfT =
         compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T);
 
@@ -91,6 +99,18 @@ class MappingBuilder(Compilation compilation)
 
     private Mapping ResolveMapping(ITypeSymbol source, ITypeSymbol target)
     {
+        // Пользовательская конверсия побеждает все конвенции и не рекурсирует в тело метода,
+        // поэтому проверяется до guards рекурсии: user-метод разрывает циклические графы.
+        if (FindUserConversion(source, target) is { } conversion)
+        {
+            return new UserConversionMapping
+            {
+                SourceType = typeModelCache.GetOrAdd(source, TypeModel.Create),
+                TargetType = typeModelCache.GetOrAdd(target, TypeModel.Create),
+                MethodFullName = GetMethodFullName(conversion)
+            };
+        }
+
         using (Push(source, target)) return ResolveCore(source, target);
     }
 
@@ -137,6 +157,14 @@ class MappingBuilder(Compilation compilation)
             return CreateAssignMapping(source, target, AssignmentKind.StringToEnum);
         }
 
+        // Словари проверяются до коллекций: IDictionary<K,V> — тоже IEnumerable<KeyValuePair<K,V>>,
+        // но маппить его как коллекцию KVP нельзя.
+        if (TryGetDictionaryElements(source, out _, out _) &&
+            TryGetDictionaryElements(target, out _, out _))
+        {
+            return ResolveDictionaryMapping(source, target);
+        }
+
         if (IsCollection(source, out var sourceElement) && IsCollection(target, out var targetElement))
         {
             return ResolveCollectionMapping(source, target, sourceElement, targetElement);
@@ -166,6 +194,222 @@ class MappingBuilder(Compilation compilation)
             SourceType = typeModelCache.GetOrAdd(source, TypeModel.Create),
             TargetType = typeModelCache.GetOrAdd(target, TypeModel.Create),
             Kind = kind
+        };
+    }
+
+    private IMethodSymbol? FindUserConversion(ITypeSymbol source, ITypeSymbol target)
+    {
+        userConversions ??= ScanUserConversions();
+
+        return userConversions.TryGetValue((source, target), out var method) ? method : null;
+    }
+
+    private Dictionary<(ITypeSymbol Source, ITypeSymbol Target), IMethodSymbol> ScanUserConversions()
+    {
+        var result = new Dictionary<(ITypeSymbol Source, ITypeSymbol Target), IMethodSymbol>(
+            SymbolPairComparer.IgnoreNullabilityInstance);
+
+        var attributeType = compilation.GetTypeByMetadataName("FusionMapper.FusionMapperConversionAttribute");
+        if (attributeType is null)
+        {
+            return result;
+        }
+
+        foreach (var method in EnumerateAssemblyMethods(compilation.Assembly.GlobalNamespace))
+        {
+            if (!method.IsStatic ||
+                method.IsGenericMethod ||
+                method.ReturnsVoid ||
+                method.Parameters.Length != 1 ||
+                method.Parameters[0].RefKind != RefKind.None ||
+                method.ContainingType.IsGenericType ||
+                method.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal))
+            {
+                continue;
+            }
+
+            if (!method.GetAttributes().Any(a =>
+                    SymbolEqualityComparer.Default.Equals(a.AttributeClass, attributeType)))
+            {
+                continue;
+            }
+
+            var key = (method.Parameters[0].Type, method.ReturnType);
+
+            // Детерминированный выбор при дубликатах: побеждает лексикографически первое полное имя.
+            if (result.TryGetValue(key, out var existing) &&
+                string.CompareOrdinal(GetMethodFullName(existing), GetMethodFullName(method)) <= 0)
+            {
+                continue;
+            }
+
+            result[key] = method;
+        }
+
+        return result;
+    }
+
+    private static IEnumerable<IMethodSymbol> EnumerateAssemblyMethods(INamespaceSymbol ns)
+    {
+        foreach (var member in ns.GetMembers())
+        {
+            switch (member)
+            {
+                case INamespaceSymbol child:
+                    foreach (var method in EnumerateAssemblyMethods(child))
+                    {
+                        yield return method;
+                    }
+
+                    break;
+
+                case INamedTypeSymbol type:
+                    foreach (var method in EnumerateTypeMethods(type))
+                    {
+                        yield return method;
+                    }
+
+                    break;
+            }
+        }
+    }
+
+    private static IEnumerable<IMethodSymbol> EnumerateTypeMethods(INamedTypeSymbol type)
+    {
+        foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
+        {
+            yield return method;
+        }
+
+        foreach (var nested in type.GetTypeMembers())
+        {
+            foreach (var method in EnumerateTypeMethods(nested))
+            {
+                yield return method;
+            }
+        }
+    }
+
+    private static readonly SymbolDisplayFormat MethodContainerFormat = new(
+        globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Included,
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        miscellaneousOptions:
+            SymbolDisplayMiscellaneousOptions.UseSpecialTypes |
+            SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
+
+    private static string GetMethodFullName(IMethodSymbol method)
+    {
+        return method.ContainingType.ToDisplayString(MethodContainerFormat) + "." + method.Name;
+    }
+
+    private bool TryGetDictionaryElements(
+        ITypeSymbol type,
+        [NotNullWhen(true)] out ITypeSymbol? key,
+        [NotNullWhen(true)] out ITypeSymbol? value)
+    {
+        if (dictionaryElementsCache.TryGetValue(type, out var cached))
+        {
+            key = cached?.Key;
+            value = cached?.Value;
+            return cached is not null;
+        }
+
+        var elements = ResolveDictionaryElements(type);
+        dictionaryElementsCache[type] = elements;
+        key = elements?.Key;
+        value = elements?.Value;
+        return elements is not null;
+    }
+
+    private static (ITypeSymbol Key, ITypeSymbol Value)? ResolveDictionaryElements(ITypeSymbol type)
+    {
+        (ITypeSymbol Key, ITypeSymbol Value)? readOnly = null;
+
+        foreach (var candidate in EnumerateSelfAndInterfaces(type))
+        {
+            if (candidate is not INamedTypeSymbol { IsGenericType: true } named)
+            {
+                continue;
+            }
+
+            var definition = named.ConstructedFrom.ToDisplayString();
+
+            if (definition == "System.Collections.Generic.IDictionary<TKey, TValue>")
+            {
+                return (named.TypeArguments[0], named.TypeArguments[1]);
+            }
+
+            if (definition == "System.Collections.Generic.IReadOnlyDictionary<TKey, TValue>")
+            {
+                readOnly ??= (named.TypeArguments[0], named.TypeArguments[1]);
+            }
+        }
+
+        return readOnly;
+    }
+
+    private static IEnumerable<ITypeSymbol> EnumerateSelfAndInterfaces(ITypeSymbol type)
+    {
+        yield return type;
+
+        foreach (var iface in type.AllInterfaces)
+        {
+            yield return iface;
+        }
+    }
+
+    private DictionaryMapping ResolveDictionaryMapping(ITypeSymbol source, ITypeSymbol target)
+    {
+        if (!TryGetDictionaryElements(source, out var sourceKey, out var sourceValue) ||
+            !TryGetDictionaryElements(target, out var targetKey, out var targetValue))
+        {
+            throw new MappingGenerationException(
+                $"Cannot map '{source.ToDisplayString()}' to '{target.ToDisplayString()}': not a dictionary pair.");
+        }
+
+        var keyMapping = ResolveMapping(sourceKey, targetKey);
+        var valueMapping = ResolveMapping(sourceValue, targetValue);
+
+        var hasAdd = HasPublicInstanceMethod(target, "Add", parameterCount: 2);
+        INamedTypeSymbol? materialized = null;
+
+        if (target.TypeKind == TypeKind.Interface)
+        {
+            dictionaryOfT ??= compilation.GetTypeByMetadataName("System.Collections.Generic.Dictionary`2");
+            materialized = dictionaryOfT?.Construct(targetKey, targetValue);
+        }
+        else
+        {
+            var hasParameterlessConstructor = target is INamedTypeSymbol named &&
+                named.InstanceConstructors.Any(c =>
+                    c.DeclaredAccessibility == Accessibility.Public && c.Parameters.Length == 0);
+
+            if (hasParameterlessConstructor && hasAdd)
+            {
+                materialized = (INamedTypeSymbol)target;
+            }
+        }
+
+        var supportsMutation =
+            materialized is not null &&
+            hasAdd &&
+            HasPublicInstanceMethod(target, "Clear", parameterCount: 0);
+
+        var useCapacityConstructor =
+            materialized is not null &&
+            HasCountProperty(source) &&
+            materialized.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.Dictionary<TKey, TValue>";
+
+        return new DictionaryMapping
+        {
+            SourceType = typeModelCache.GetOrAdd(source, TypeModel.Create),
+            TargetType = typeModelCache.GetOrAdd(target, TypeModel.Create),
+            KeyMapping = keyMapping,
+            ValueMapping = valueMapping,
+            MaterializedType = typeModelCache.GetOrAdd(materialized ?? (INamedTypeSymbol)target, TypeModel.Create),
+            IsMaterializable = materialized is not null,
+            SupportsMutation = supportsMutation,
+            UseCapacityConstructor = useCapacityConstructor
         };
     }
 
@@ -201,8 +445,16 @@ class MappingBuilder(Compilation compilation)
                     member.Name,
                     member.Type,
                     out var sourcePath,
-                    out var valueMapping))
+                    out var valueMapping,
+                    out var explicitFailure,
+                    member.ExplicitSourcePath))
             {
+                // Явный путь, который не разрешился, — ошибка конфигурации, а не unmapped-член.
+                if (member.ExplicitSourcePath is { Length: > 0 } && !member.IsIgnored)
+                {
+                    throw BuildExplicitPathException(source, target, member, explicitFailure);
+                }
+
                 // Член цели без источника: молча оставить default опасно,
                 // поэтому имя сохраняется для диагностики FMAP005.
                 if (member.CanWrite && !member.IsIgnored)
@@ -213,9 +465,17 @@ class MappingBuilder(Compilation compilation)
                 continue;
             }
 
+            // Same-type словарь превращаем в DictionaryMapping, чтобы existing mutation работал.
+            if (valueMapping is AssignMapping &&
+                TryGetDictionaryElements(member.Type, out _, out _) &&
+                TryGetDictionaryElements(sourcePath.FinalType, out _, out _))
+            {
+                valueMapping = ResolveDictionaryMapping(sourcePath.FinalType, member.Type);
+            }
+
             // Если same-type коллекция поддерживает Clear/Add/AddRange,
             // превращаем AssignMapping в CollectionMapping, чтобы existing mutation работал.
-            if (valueMapping is AssignMapping &&
+            else if (valueMapping is AssignMapping &&
                 IsCollection(member.Type, out var targetElement) &&
                 IsCollection(sourcePath.FinalType, out var sourceElement))
             {
@@ -302,6 +562,21 @@ class MappingBuilder(Compilation compilation)
     {
         if (member.IsInitOnly)
         {
+            return MemberMutationKind.Skip;
+        }
+
+        if (value is DictionaryMapping dictionary)
+        {
+            if (member.CanRead && dictionary.SupportsMutation)
+            {
+                return MemberMutationKind.MutateDictionary;
+            }
+
+            if (!member.CanRead && member.CanWrite)
+            {
+                return MemberMutationKind.Assign;
+            }
+
             return MemberMutationKind.Skip;
         }
 
@@ -412,21 +687,42 @@ class MappingBuilder(Compilation compilation)
 
         var arguments = ImmutableArray.CreateBuilder<ConstructorArgument>(constructor.Parameters.Length);
         var assignedNames = ImmutableHashSet.CreateBuilder<string>(StringComparer.OrdinalIgnoreCase);
+        var targetMembers = GetTargetMembers(constructor.ContainingType);
 
         foreach (var parameter in constructor.Parameters)
         {
+            // Явный путь члена цели применяется и к соответствующему параметру конструктора
+            // (позиционные record'ы заполняются через конструктор).
+            string? explicitSourcePath = null;
+
+            if (parameter.Name is { Length: > 0 } name)
+            {
+                foreach (var targetMember in targetMembers)
+                {
+                    if (string.Equals(targetMember.Name, name, StringComparison.OrdinalIgnoreCase) &&
+                        targetMember.ExplicitSourcePath is { Length: > 0 } memberPath)
+                    {
+                        explicitSourcePath = memberPath;
+                        break;
+                    }
+                }
+            }
+
             if (parameter.Name is { Length: > 0 } parameterName &&
                 TryResolveMemberValue(
                     source,
                     parameterName,
                     parameter.Type,
                     out var sourcePath,
-                    out var valueMapping))
+                    out var valueMapping,
+                    out _,
+                    explicitSourcePath))
             {
                 arguments.Add(new ConstructorArgument
                 {
                     ParameterType = typeModelCache.GetOrAdd(parameter.Type, TypeModel.Create),
                     IsMapped = true,
+                    ParameterName = parameterName,
                     Source = MaterializePath(sourcePath),
                     Value = valueMapping
                 });
@@ -443,6 +739,7 @@ class MappingBuilder(Compilation compilation)
                 {
                     ParameterType = parameterModel,
                     IsMapped = false,
+                    ParameterName = parameter.Name ?? string.Empty,
                     Source = null,
                     Value = null
                 });
@@ -701,10 +998,32 @@ class MappingBuilder(Compilation compilation)
     string targetMemberName,
     ITypeSymbol targetMemberType,
     out ResolvedPath sourcePath,
-    out Mapping valueMapping)
+    out Mapping valueMapping,
+    out ExplicitPathFailure? explicitFailure,
+    string? explicitSourcePath = null)
     {
         sourcePath = default!;
         valueMapping = default!;
+        explicitFailure = null;
+
+        // 0. Явный путь из [FusionMapperProperty]: только точное разрешение пути,
+        // без конвенций, агрегатов и flattening.
+        if (explicitSourcePath is { Length: > 0 })
+        {
+            if (!TryResolveExplicitSourcePath(sourceType, explicitSourcePath, out var explicitPath, out explicitFailure))
+            {
+                return false;
+            }
+
+            if (TryResolveMapping(explicitPath.FinalType, targetMemberType, out var explicitMapping))
+            {
+                sourcePath = explicitPath;
+                valueMapping = explicitMapping;
+                return true;
+            }
+
+            return false;
+        }
 
         // 1. Если есть точное совпадение имени source-члена,
         // оно должно победить.
@@ -1178,7 +1497,8 @@ class MappingBuilder(Compilation compilation)
                                 trailingSelectorSuffix,
                                 targetType,
                                 out var postPath,
-                                out var postMapping))
+                                out var postMapping,
+                                out _))
                         {
                             return false;
                         }
@@ -1423,6 +1743,103 @@ class MappingBuilder(Compilation compilation)
         return false;
     }
 
+    private bool TryResolveExplicitSourcePath(
+        ITypeSymbol sourceType,
+        string path,
+        out ResolvedPath resolved,
+        out ExplicitPathFailure? failure)
+    {
+        resolved = default!;
+        failure = null;
+
+        var current = sourceType;
+        var segments = ImmutableArray.CreateBuilder<ResolvedSegment>();
+        var resolvedNames = new List<string>();
+
+        foreach (var rawSegment in path.Split('.'))
+        {
+            var segment = rawSegment.Trim();
+
+            if (segment.Length == 0)
+            {
+                failure = new ExplicitPathFailure(segment, [], string.Join(".", resolvedNames));
+                return false;
+            }
+
+            var members = GetReadableMembers(current).ToArray();
+            var cleanSegment = segment.TrimStart('_');
+
+            var match = members.FirstOrDefault(m => m.Name == segment)
+                ?? members.FirstOrDefault(m => string.Equals(m.Name, segment, StringComparison.OrdinalIgnoreCase))
+                ?? members.FirstOrDefault(m => m.Name == cleanSegment)
+                ?? members.FirstOrDefault(m => string.Equals(m.Name, cleanSegment, StringComparison.OrdinalIgnoreCase));
+
+            if (match is null)
+            {
+                failure = new ExplicitPathFailure(
+                    segment,
+                    [.. members.Select(m => m.Name)],
+                    string.Join(".", resolvedNames));
+                return false;
+            }
+
+            segments.Add(new ResolvedSegment(match.Name, match.Type));
+            resolvedNames.Add(match.Name);
+            current = match.Type;
+        }
+
+        if (segments.Count == 0)
+        {
+            failure = new ExplicitPathFailure(path, [], string.Empty);
+            return false;
+        }
+
+        resolved = new ResolvedPath(segments.ToImmutable(), current);
+        return true;
+    }
+
+    private static MappingGenerationException BuildExplicitPathException(
+        ITypeSymbol source,
+        ITypeSymbol target,
+        TargetMemberInfo member,
+        ExplicitPathFailure? failure)
+    {
+        var explicitPath = member.ExplicitSourcePath!;
+        var on = $"[FusionMapperProperty(\"{explicitPath}\")] on '{target.ToDisplayString()}.{member.Name}'";
+
+        var properties = new List<DiagnosticProperty>
+        {
+            new(DiagnosticProperties.MemberName, member.Name),
+            new(DiagnosticProperties.ExplicitPath, explicitPath)
+        };
+
+        // failure == null означает: путь разрешился, но его тип не маппится в тип члена.
+        if (failure is null)
+        {
+            return new MappingGenerationException(
+                $"{on}: the path resolves on '{source.ToDisplayString()}', but its type cannot be mapped " +
+                $"to '{member.Type.ToDisplayString()}'. Provide a [FusionMapperConversion] for that pair.",
+                FusionMapperInterceptorGenerator.UnresolvedExplicitSourcePathRule,
+                [.. properties]);
+        }
+
+        properties.Add(new(DiagnosticProperties.FailedSegment, failure.FailedSegment));
+        properties.Add(new(DiagnosticProperties.CandidateSegments, string.Join(",", failure.Candidates)));
+        properties.Add(new(DiagnosticProperties.ResolvedPrefix, failure.ResolvedPrefix));
+
+        var after = failure.ResolvedPrefix.Length > 0 ? $" after '{failure.ResolvedPrefix}'" : string.Empty;
+        var closest = MemberNameSimilarity.RankClosest(failure.FailedSegment, failure.Candidates, 3).ToArray();
+
+        var suggestion = closest.Length > 0
+            ? $" Did you mean: {string.Join(", ", closest.Select(c => $"'{c}'"))}?"
+            : " No readable members are available at that point.";
+
+        return new MappingGenerationException(
+            $"{on}: segment '{failure.FailedSegment}' not found{after}.{suggestion}",
+            FusionMapperInterceptorGenerator.UnresolvedExplicitSourcePathRule,
+            [.. properties]);
+    }
+
     private SourcePath MaterializePath(ResolvedPath path)
     {
         return new SourcePath
@@ -1441,6 +1858,9 @@ class MappingBuilder(Compilation compilation)
         return parameterType.IsNullableValue ||
                (parameterType.IsReference && parameterType.Annotation == NullableAnnotation.Annotated);
     }
+
+    internal ImmutableArray<string> GetReadableMemberNames(ITypeSymbol type) =>
+        [.. GetReadableMembers(type).Select(member => member.Name)];
 
     private ImmutableArray<ReadableMember> GetReadableMembers(ITypeSymbol type)
     {
@@ -1551,7 +1971,8 @@ class MappingBuilder(Compilation compilation)
                     canRead,
                     canWrite,
                     property.Type.IsValueType,
-                    HasFusionMapperIgnoreAttribute(property));
+                    HasFusionMapperIgnoreAttribute(property),
+                    GetExplicitSourcePath(property));
             }
 
             foreach (var field in currentType.GetMembers().OfType<IFieldSymbol>())
@@ -1579,7 +2000,8 @@ class MappingBuilder(Compilation compilation)
                     CanRead: true,
                     CanWrite: !field.IsReadOnly,
                     field.Type.IsValueType,
-                    HasFusionMapperIgnoreAttribute(field));
+                    HasFusionMapperIgnoreAttribute(field),
+                    GetExplicitSourcePath(field));
             }
         }
     }
@@ -1589,6 +2011,20 @@ class MappingBuilder(Compilation compilation)
         return symbol.GetAttributes().Any(attribute =>
             attribute.AttributeClass is { } attributeClass &&
             attributeClass.ToDisplayString() == "FusionMapper.FusionMapperIgnoreAttribute");
+    }
+
+    private static string? GetExplicitSourcePath(ISymbol symbol)
+    {
+        foreach (var attribute in symbol.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() == "FusionMapper.FusionMapperPropertyAttribute" &&
+                attribute.ConstructorArguments is [{ Value: string path }])
+            {
+                return path;
+            }
+        }
+
+        return null;
     }
 
     private static IEnumerable<string> GetRequiredMemberNamesCore(INamedTypeSymbol type)
@@ -1700,8 +2136,14 @@ class MappingBuilder(Compilation compilation)
             if (SymbolEqualityComparer.Default.Equals(Source, source)
                 && SymbolEqualityComparer.Default.Equals(Target, target))
             {
+                var chain = string.Join(" -> ", path.Reverse()
+                    .Select(p => $"{p.Source.ToDisplayString()}->{p.Target.ToDisplayString()}"));
+
                 throw new RecursiveMappingGenerationException(
-                    $"Recursive mapping detected between '{source.ToDisplayString()}' and '{target.ToDisplayString()}'.");
+                    $"Recursive mapping detected between '{source.ToDisplayString()}' and '{target.ToDisplayString()}'. " +
+                    $"Cycle: {chain} -> {source.ToDisplayString()}. " +
+                    "Break it with a [FusionMapperConversion] static method for one of these pairs: " +
+                    "the generator calls it as-is and never recurses into its body.");
             }
         }
 
@@ -1795,6 +2237,15 @@ class MappingBuilder(Compilation compilation)
 
     private sealed record ResolvedSegment(string Name, ITypeSymbol Type);
 
+    /// <summary>
+    /// Детали сбоя явного пути: какой сегмент не нашёлся, что было доступно в этой точке
+    /// и какой префикс уже разрешился. Основа для actionable-сообщения и фикса опечатки.
+    /// </summary>
+    private sealed record ExplicitPathFailure(
+        string FailedSegment,
+        ImmutableArray<string> Candidates,
+        string ResolvedPrefix);
+
     private sealed record TargetMemberInfo(
         string Name,
         ITypeSymbol Type,
@@ -1803,27 +2254,35 @@ class MappingBuilder(Compilation compilation)
         bool CanRead,
         bool CanWrite,
         bool IsValueType,
-        bool IsIgnored = false);
+        bool IsIgnored = false,
+        string? ExplicitSourcePath = null);
 
     private sealed class SymbolPairComparer : IEqualityComparer<(ITypeSymbol Source, ITypeSymbol Target)>
     {
-        public static SymbolPairComparer Instance { get; } = new();
+        public static SymbolPairComparer Instance { get; } = new(SymbolEqualityComparer.IncludeNullability);
 
-        private static readonly SymbolEqualityComparer Comparer = SymbolEqualityComparer.IncludeNullability;
+        public static SymbolPairComparer IgnoreNullabilityInstance { get; } = new(SymbolEqualityComparer.Default);
+
+        private readonly SymbolEqualityComparer comparer;
+
+        private SymbolPairComparer(SymbolEqualityComparer comparer)
+        {
+            this.comparer = comparer;
+        }
 
         public bool Equals(
             (ITypeSymbol Source, ITypeSymbol Target) x,
             (ITypeSymbol Source, ITypeSymbol Target) y)
         {
-            return Comparer.Equals(x.Source, y.Source) &&
-                   Comparer.Equals(x.Target, y.Target);
+            return comparer.Equals(x.Source, y.Source) &&
+                   comparer.Equals(x.Target, y.Target);
         }
 
         public int GetHashCode((ITypeSymbol Source, ITypeSymbol Target) obj)
         {
             return HashCode.Combine(
-                Comparer.GetHashCode(obj.Source),
-                Comparer.GetHashCode(obj.Target));
+                comparer.GetHashCode(obj.Source),
+                comparer.GetHashCode(obj.Target));
         }
     }
 }

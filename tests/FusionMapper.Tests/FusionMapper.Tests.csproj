@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <OutputType>Exe</OutputType>
-    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
     <IsPublishable>false</IsPublishable>
@@ -12,7 +12,7 @@
     <WarningsAsErrors>$(WarningsAsErrors);NU1605;Nullable</WarningsAsErrors>
     <!-- In runtime-fallback mode (interceptors off) the generator downgrades generation-failure
          diagnostics to warnings; the tests intentionally exercise those runtime failure paths. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);FMAP001;FMAP002;FMAP006;FMAP007;FMAP008;FMAP009;FMAP010</WarningsNotAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);FMAP001;FMAP002;FMAP006;FMAP007;FMAP008;FMAP009;FMAP010;FMAP011</WarningsNotAsErrors>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <ReportAnalyzer>true</ReportAnalyzer>
     <EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>
@@ -26,7 +26,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="TUnit" Version="1.*" />
+    <PackageReference Include="TUnit" Version="1.90.2" />
   </ItemGroup>
 
   <ItemGroup>
@@ -36,6 +36,7 @@
 
   <ItemGroup>
     <CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
+    <CompilerVisibleProperty Include="FusionMapperEmitMappingReport" />
   </ItemGroup>
 
 </Project>

@@ -17,11 +17,21 @@ public sealed class MappingError
 
     public static MappingError FromException(Exception exception)
     {
-        if (exception is MappingException mappingException)
+        // The outermost annotation carries the full path; the cause underneath keeps the original
+        // exception type, so Code and Exception stay faithful to what actually threw (a null-guard
+        // rejection remains mapping.failed / InvalidOperationException at any depth).
+        var path = exception is MappingException outermost
+            ? outermost.PropertyPath
+            : MappingException.RootPath;
+
+        var cause = exception;
+        while (cause is MappingException { IsPathAnnotation: true, InnerException: { } inner })
         {
-            return new MappingError("mapping.rejected", mappingException.PropertyPath, exception);
+            cause = inner;
         }
 
-        return new MappingError("mapping.failed", "(root)", exception);
+        var code = cause is MappingException ? "mapping.rejected" : "mapping.failed";
+
+        return new MappingError(code, path, cause);
     }
 }
