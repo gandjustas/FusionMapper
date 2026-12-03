@@ -50,3 +50,8 @@ public class CollectionDestination
 {
     public List<SimpleDestination> Items { get; set; } = [];
 }
+
+public class ReadOnlyCollectionDestination
+{
+    public IReadOnlyList<SimpleDestination> Items { get; set; } = [];
+}

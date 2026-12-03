@@ -15,6 +15,7 @@ public class AutoMapperProfile : Profile
             .ForMember(dest => dest.Level1Level2Description, opt => opt.MapFrom(src => src.Level1.Level2.Description))
             .ForMember(dest => dest.Level1Level2Value, opt => opt.MapFrom(src => src.Level1.Level2.Value));
         CreateMap<CollectionSource, CollectionDestination>();
+        CreateMap<CollectionSource, ReadOnlyCollectionDestination>();
     }
 }
 
@@ -35,6 +36,7 @@ public static class MapsterConfig
             .Map(dest => dest.Level1Level2Description, src => src.Level1.Level2.Description)
             .Map(dest => dest.Level1Level2Value, src => src.Level1.Level2.Value);
         TypeAdapterConfig<CollectionSource, CollectionDestination>.NewConfig();
+        TypeAdapterConfig<CollectionSource, ReadOnlyCollectionDestination>.NewConfig();
     }
 }
 
@@ -46,4 +48,5 @@ public partial class MapperlyMapper
     public partial void Map(SimpleSource source, SimpleDestination destination);
     public partial NestedDestination Map(NestedSource source);
     public partial CollectionDestination Map(CollectionSource source);
+    public partial ReadOnlyCollectionDestination MapReadOnly(CollectionSource source);
 }
