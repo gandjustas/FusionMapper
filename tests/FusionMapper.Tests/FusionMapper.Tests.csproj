@@ -10,9 +10,9 @@
     <IsPublishable>false</IsPublishable>
     <IsTestProject>true</IsTestProject>
     <WarningsAsErrors>$(WarningsAsErrors);NU1605;Nullable</WarningsAsErrors>
-    <!-- In runtime-fallback mode (interceptors off) the generator downgrades FMAP001/FMAP002
-         to warnings; the tests intentionally exercise those runtime failure paths. -->
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);FMAP001;FMAP002</WarningsNotAsErrors>
+    <!-- In runtime-fallback mode (interceptors off) the generator downgrades generation-failure
+         diagnostics to warnings; the tests intentionally exercise those runtime failure paths. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);FMAP001;FMAP002;FMAP006;FMAP007;FMAP008;FMAP009;FMAP010</WarningsNotAsErrors>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
     <ReportAnalyzer>true</ReportAnalyzer>
     <EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>

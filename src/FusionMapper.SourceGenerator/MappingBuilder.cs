@@ -41,7 +41,7 @@ class MappingBuilder(Compilation compilation)
     private readonly ConcurrentDictionary<(ITypeSymbol Source, ITypeSymbol Target), Mapping> mappingsCache =
         new(SymbolPairComparer.Instance);
 
-    private readonly ConcurrentDictionary<(ITypeSymbol Source, ITypeSymbol Target), byte> failedMappingsCache =
+    private readonly ConcurrentDictionary<(ITypeSymbol Source, ITypeSymbol Target), MappingGenerationException> failedMappingsCache =
         new(SymbolPairComparer.Instance);
 
     private readonly INamedTypeSymbol enumerableOfT =
@@ -70,10 +70,9 @@ class MappingBuilder(Compilation compilation)
                 return cached;
             }
 
-            if (failedMappingsCache.ContainsKey(key))
+            if (failedMappingsCache.TryGetValue(key, out var failure))
             {
-                throw new MappingGenerationException(
-                    $"Cannot map '{sourceSymbol.ToDisplayString()}' to '{targetSymbol.ToDisplayString()}'.");
+                throw new MappingGenerationException(failure.Message, failure.Descriptor);
             }
 
             try
@@ -84,7 +83,7 @@ class MappingBuilder(Compilation compilation)
             }
             catch (MappingGenerationException ex) when (ex is not RecursiveMappingGenerationException)
             {
-                failedMappingsCache.TryAdd(key, 0);
+                failedMappingsCache.TryAdd(key, ex);
                 throw;
             }
         }
@@ -264,7 +263,8 @@ class MappingBuilder(Compilation compilation)
         {
             throw new MappingGenerationException(
                 $"Cannot map '{source.ToDisplayString()}' to '{target.ToDisplayString()}': " +
-                "none of the source members could be matched to the target.");
+                "none of the source members could be matched to the target.",
+                FusionMapperInterceptorGenerator.NoMatchingMembersRule);
         }
 
         var requiredMembers = GetRequiredMemberNames(target).ToImmutableArray();
@@ -1349,7 +1349,7 @@ class MappingBuilder(Compilation compilation)
         }
         catch (MappingGenerationException ex) when (ex is not RecursiveMappingGenerationException)
         {
-            failedMappingsCache.TryAdd(key, 0);
+            failedMappingsCache.TryAdd(key, ex);
             mapping = null;
             return false;
         }
