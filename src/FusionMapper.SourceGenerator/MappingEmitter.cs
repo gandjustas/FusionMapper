@@ -846,6 +846,9 @@ internal static class MappingEmitter
             CollectionCreationKind.CollectionMapLoop =>
                 EmitCollectionMapLoop(mapping, sourceExpression, context),
 
+            CollectionCreationKind.ReadOnlyInterfaceMapLoop =>
+                EmitReadOnlyInterfaceMapLoop(mapping, sourceExpression, context),
+
             CollectionCreationKind.ListMapLoop =>
                 EmitListMapLoop(mapping, sourceExpression, context),
 
@@ -879,6 +882,7 @@ internal static class MappingEmitter
                 return EmitArrayMapLoop(mapping, sourceExpression, EmitContext.PathAware);
 
             case CollectionCreationKind.CollectionMapLoop:
+            case CollectionCreationKind.ReadOnlyInterfaceMapLoop:
                 return EmitCollectionMapLoop(mapping, sourceExpression, EmitContext.PathAware);
 
             case CollectionCreationKind.ListMapLoop:
@@ -982,7 +986,11 @@ internal static class MappingEmitter
     // new X[][n] невалиден, корректно new X[n][].
     private static string ArrayCreationWithLength(TypeModel targetType, string lengthExpression)
     {
-        var runtime = targetType.Runtime;
+        return ArrayCreationWithLength(targetType.Runtime, lengthExpression);
+    }
+
+    private static string ArrayCreationWithLength(string runtime, string lengthExpression)
+    {
         var firstBracket = runtime.IndexOf('[');
 
         return firstBracket < 0
@@ -1009,6 +1017,55 @@ internal static class MappingEmitter
             $"Generated.{helper}({sourceExpression}, " +
             $"new global::System.Func<{mapping.ElementMapping.SourceType.Runtime}, {mapping.ElementTypeName.Runtime}>" +
             $"(static {itemParam} => {itemMapping}))";
+    }
+
+    // ReadOnly-интерфейсы с sized-источником: специализированный цикл прямо в IIFE —
+    // без делегата на элемент и без вызова универсального MapCollection. Имена локалов
+    // скоупятся по типу цели, как в EmitArrayMapLoop (вложенные лямбды, CS0136).
+    private static string EmitReadOnlyInterfaceMapLoop(
+    CollectionMapping mapping,
+    string sourceExpression,
+    EmitContext context)
+    {
+        var scope = mapping.TargetType.SafeIdentifier;
+        var itemParam = $"__item_{mapping.ElementTypeName.SafeIdentifier}";
+        var itemMapping = EmitValue(mapping.ElementMapping, itemParam, context);
+
+        var collectionParam = $"__collection_{scope}";
+        var destinationLocal = $"__destination_{scope}";
+        var indexLocal = $"__i_{scope}";
+        var countLocal = $"__count_{scope}";
+
+        var destinationRuntime = mapping.ElementTypeName.Runtime + "[]";
+
+        string body;
+        if (mapping.SourceShape is CollectionSourceShape.Array or CollectionSourceShape.Indexed)
+        {
+            var sizeMember = mapping.SourceShape == CollectionSourceShape.Array ? "Length" : "Count";
+            body =
+                $"var {countLocal} = {collectionParam}.{sizeMember}; " +
+                $"var {destinationLocal} = {ArrayCreationWithLength(destinationRuntime, countLocal)}; " +
+                $"for (var {indexLocal} = 0; {indexLocal} < {countLocal}; {indexLocal}++) {{ " +
+                $"var {itemParam} = {collectionParam}[{indexLocal}]; " +
+                $"{destinationLocal}[{indexLocal}] = {itemMapping}; " +
+                $"}} " +
+                $"return {destinationLocal};";
+        }
+        else
+        {
+            body =
+                $"var {destinationLocal} = {ArrayCreationWithLength(destinationRuntime, $"{collectionParam}.Count")}; " +
+                $"var {indexLocal} = 0; " +
+                $"foreach (var {itemParam} in {collectionParam}) {{ " +
+                $"{destinationLocal}[{indexLocal}] = {itemMapping}; " +
+                $"{indexLocal}++; " +
+                $"}} " +
+                $"return {destinationLocal};";
+        }
+
+        return
+            $"((global::System.Func<{mapping.SourceType.Runtime}, {destinationRuntime}>)" +
+            $"(static ({collectionParam}) => {{ {body} }}))({sourceExpression})";
     }
 
     // Явно типизированный делегат — как в EmitCollectionMapLoop: сохраняет контекст

@@ -211,6 +211,20 @@ internal sealed record CollectionMapping : Mapping
     /// Конкретные стратегии создания и мутации коллекции.
     /// </summary>
     public required CollectionPlan Plan { get; init; }
+
+    /// <summary>
+    /// Форма источника для inline-цикла: массив (Length), индексатор (Count + [i]),
+    /// только Count (foreach) или неизвестный размер.
+    /// </summary>
+    public required CollectionSourceShape SourceShape { get; init; }
+}
+
+internal enum CollectionSourceShape
+{
+    Unknown,
+    Array,
+    Indexed,
+    CountOnly
 }
 
 readonly record struct CollectionPlan
@@ -282,6 +296,13 @@ internal enum CollectionCreationKind
     /// по Count вместо Select-итератора и роста списка в collection expression.
     /// </summary>
     ListMapLoop,
+
+    /// <summary>
+    /// ReadOnly-интерфейсы (IReadOnlyList/IReadOnlyCollection/IEnumerable) с sized-источником:
+    /// специализированный inline-цикл в IIFE, точноразмерный T[] — без делегата на элемент
+    /// и без вызова универсального MapCollection.
+    /// </summary>
+    ReadOnlyInterfaceMapLoop,
 }
 
 internal enum CollectionMutationKind

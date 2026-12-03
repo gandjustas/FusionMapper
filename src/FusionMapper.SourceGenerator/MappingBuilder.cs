@@ -61,6 +61,12 @@ class MappingBuilder(Compilation compilation)
     private readonly INamedTypeSymbol? iCollectionOfT =
         compilation.GetTypeByMetadataName("System.Collections.Generic.ICollection`1");
 
+    private readonly INamedTypeSymbol? readOnlyListOfT =
+        compilation.GetTypeByMetadataName("System.Collections.Generic.IReadOnlyList`1");
+
+    private readonly INamedTypeSymbol? readOnlyCollectionOfT =
+        compilation.GetTypeByMetadataName("System.Collections.Generic.IReadOnlyCollection`1");
+
     private readonly INamedTypeSymbol int32Type =
         compilation.GetSpecialType(SpecialType.System_Int32);
 
@@ -428,6 +434,30 @@ class MappingBuilder(Compilation compilation)
             "System.Collections.Generic.IList<T>" or
             "System.Collections.Generic.IReadOnlyCollection<T>" or
             "System.Collections.Generic.IReadOnlyList<T>";
+    }
+
+    private CollectionSourceShape GetCollectionSourceShape(ITypeSymbol source, ITypeSymbol sourceElement)
+    {
+        if (source is IArrayTypeSymbol { IsSZArray: true })
+        {
+            return CollectionSourceShape.Array;
+        }
+
+        if (readOnlyListOfT is { } readOnlyList &&
+            ImplementsInterface(source, readOnlyList.Construct(sourceElement)))
+        {
+            return CollectionSourceShape.Indexed;
+        }
+
+        if ((readOnlyCollectionOfT is { } readOnlyCollection &&
+             ImplementsInterface(source, readOnlyCollection.Construct(sourceElement))) ||
+            (iCollectionOfT is { } collection &&
+             ImplementsInterface(source, collection.Construct(sourceElement))))
+        {
+            return CollectionSourceShape.CountOnly;
+        }
+
+        return CollectionSourceShape.Unknown;
     }
 
     // Интерфейсы, которые реализует T[]: материализация массивом сохраняет контракт.
@@ -810,6 +840,7 @@ class MappingBuilder(Compilation compilation)
         var elementMapping = ResolveMapping(sourceElement, targetElement);
 
         var plan = GetCollectionPlan(target, targetElement);
+        var sourceShape = GetCollectionSourceShape(source, sourceElement);
 
         // План кешируется по целевому типу и не знает источник. Цикл с точной аллокацией
         // нужен только при преобразовании элементов; однотипные SZ-массивы остаются на
@@ -857,11 +888,16 @@ class MappingBuilder(Compilation compilation)
         }
         else if (IsReadOnlyCollectionInterface(target))
         {
-            // ReadOnly-интерфейсы с преобразованием элементов: T[] через MapCollection
-            // с точной аллокацией по Count. Collection expression [.. Select(...)]
-            // разворачивается в Select-итератор + List<T> с ростом массива — лишние
-            // аллокации и время на каждом вызове.
-            plan = plan with { MethodBodyCreation = CollectionCreationKind.CollectionMapLoop };
+            // ReadOnly-интерфейсы с преобразованием элементов: точноразмерный T[].
+            // Sized-источник — специализированный inline-цикл без делегата на элемент;
+            // неизвестный размер — MapCollection с LINQ ToArray. Collection expression
+            // [.. Select(...)] дал бы Select-итератор + растущий List<T>.
+            plan = plan with
+            {
+                MethodBodyCreation = sourceShape == CollectionSourceShape.Unknown
+                    ? CollectionCreationKind.CollectionMapLoop
+                    : CollectionCreationKind.ReadOnlyInterfaceMapLoop
+            };
         }
 
         return new CollectionMapping
@@ -870,7 +906,8 @@ class MappingBuilder(Compilation compilation)
             TargetType = typeModelCache.GetOrAdd(target, TypeModel.Create),
             ElementTypeName = typeModelCache.GetOrAdd(targetElement, TypeModel.Create),
             ElementMapping = elementMapping,
-            Plan = plan
+            Plan = plan,
+            SourceShape = sourceShape
         };
     }
 

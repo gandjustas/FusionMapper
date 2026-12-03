@@ -94,6 +94,71 @@ public class CollectionMappingTests
     }
 
     [Test]
+    public async Task Map_Source_Array_To_IReadOnlyList()
+    {
+        var source = new[]
+        {
+            new ItemSource { Name = "A" },
+            new ItemSource { Name = "B" }
+        };
+
+        var result = source.Map().To<IReadOnlyList<ItemTarget>>();
+
+        await Assert.That(result.Count).IsEqualTo(2);
+        await Assert.That(result[0].Name).IsEqualTo("A");
+        await Assert.That(result[1].Name).IsEqualTo("B");
+    }
+
+    [Test]
+    public async Task Map_ReadOnlyList_Source_To_IReadOnlyList()
+    {
+        IReadOnlyList<ItemSource> source = new List<ItemSource>
+        {
+            new() { Name = "A" },
+            new() { Name = "B" }
+        };
+
+        var result = source.Map().To<IReadOnlyList<ItemTarget>>();
+
+        await Assert.That(result.Count).IsEqualTo(2);
+        await Assert.That(result[0].Name).IsEqualTo("A");
+        await Assert.That(result[1].Name).IsEqualTo("B");
+    }
+
+    [Test]
+    public async Task Map_HashSet_To_IReadOnlyList()
+    {
+        var source = new HashSet<ItemSource>
+        {
+            new() { Name = "A" },
+            new() { Name = "B" }
+        };
+
+        var result = source.Map().To<IReadOnlyList<ItemTarget>>();
+
+        var names = result.Select(static x => x.Name).OrderBy(static x => x).ToList();
+        await Assert.That(result.Count).IsEqualTo(2);
+        await Assert.That(names[0]).IsEqualTo("A");
+        await Assert.That(names[1]).IsEqualTo("B");
+    }
+
+    [Test]
+    public async Task Map_Unknown_Size_Enumerable_To_IReadOnlyList()
+    {
+        var source = new List<ItemSource>
+        {
+            new() { Name = "A" },
+            new() { Name = "B" }
+        }.Where(static x => true);
+
+        var result = source.Map().To<IReadOnlyList<ItemTarget>>();
+
+        await Assert.That(result.Count).IsEqualTo(2);
+        await Assert.That(result[0].Name).IsEqualTo("A");
+        await Assert.That(result[1].Name).IsEqualTo("B");
+    }
+
+    [Test]
     public async Task ItemsCount_ShouldMap_CollectionCount()
     {
         var source = new SourceWithItems
