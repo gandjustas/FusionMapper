@@ -25,6 +25,8 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
+            8.0.x
+            9.0.x
             10.0.x
             11.0.x
 
@@ -37,11 +39,14 @@ jobs:
         run: dotnet build examples/CleanArchitecture -c Release
 
   test:
-    name: Tests (interceptors ${{ matrix.interceptors == 'true' && 'on' || 'off' }})
-    runs-on: ubuntu-latest
+    name: Tests (${{ matrix.os }}, interceptors ${{ matrix.interceptors == 'true' && 'on' || 'off' }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        # Interceptors and UnsafeAccessor are runtime-sensitive; Windows is a primary
+        # development platform, so both OSes run both modes.
+        os: [ ubuntu-latest, windows-latest ]
         # 'true' — interceptor mode: generator + runtime suites.
         # 'false' — runtime fallback mode (no interceptors, no generator).
         interceptors: [ 'true', 'false' ]
@@ -52,6 +57,8 @@ jobs:
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
+            8.0.x
+            9.0.x
             10.0.x
             11.0.x
 
@@ -71,13 +78,48 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results-interceptors-${{ matrix.interceptors }}
+          name: test-results-${{ matrix.os }}-interceptors-${{ matrix.interceptors }}
           path: TestResults/
           if-no-files-found: ignore
 
-  aot-smoke:
-    name: NativeAOT smoke
+  package:
+    name: Package contents
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+
+      # A clean checkout has no analyzer build output: packing here exercises exactly the
+      # regression where the package shipped without the generator (or without the code fixes).
+      - name: Pack library
+        run: dotnet pack src/FusionMapper/FusionMapper.csproj -c Release -o ./artifacts/package
+
+      # Листинг снимается в файл: grep -q завершается сразу и при pipefail дал бы SIGPIPE от unzip.
+      - name: Verify analyzer assemblies are packed
+        run: |
+          unzip -l ./artifacts/package/FusionMapper.*.nupkg > package-contents.txt
+          grep -q 'analyzers/dotnet/cs/FusionMapper.SourceGenerator.dll' package-contents.txt
+          grep -q 'analyzers/dotnet/cs/FusionMapper.CodeFixes.dll' package-contents.txt
+
+  aot-smoke:
+    name: NativeAOT smoke (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
     steps:
       - uses: actions/checkout@v5
 
@@ -88,13 +130,19 @@ jobs:
             10.0.x
             11.0.x
 
-      - name: Install AOT prerequisites
+      - name: Install AOT prerequisites (Linux)
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
 
       # Publishes with trim/AOT warnings as errors and runs the allocation budgets
       # inside the native binary — a Debug regression is a published-binary regression.
+      # Windows uses the MSVC toolchain preinstalled on the runner.
       - name: Publish NativeAOT smoke
-        run: dotnet publish samples/FusionMapper.AotSmoke/FusionMapper.AotSmoke.csproj -c Release -r linux-x64
+        run: dotnet publish samples/FusionMapper.AotSmoke/FusionMapper.AotSmoke.csproj -c Release -r ${{ matrix.rid }}
 
       - name: Run NativeAOT smoke
-        run: samples/FusionMapper.AotSmoke/bin/Release/net10.0/linux-x64/publish/FusionMapper.AotSmoke
+        shell: bash
+        run: |
+          bin="samples/FusionMapper.AotSmoke/bin/Release/net10.0/${{ matrix.rid }}/publish/FusionMapper.AotSmoke"
+          if [ "${{ runner.os }}" = "Windows" ]; then bin="$bin.exe"; fi
+          "$bin"
