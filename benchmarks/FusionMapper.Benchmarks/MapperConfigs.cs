@@ -43,6 +43,7 @@ public static class MapsterConfig
 public partial class MapperlyMapper
 {
     public partial SimpleDestination Map(SimpleSource source);
+    public partial void Map(SimpleSource source, SimpleDestination destination);
     public partial NestedDestination Map(NestedSource source);
     public partial CollectionDestination Map(CollectionSource source);
 }

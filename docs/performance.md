@@ -28,7 +28,15 @@ trimmed away when unused.
 ## Benchmarks
 
 `benchmarks/FusionMapper.Benchmarks` (BenchmarkDotNet, `[MemoryDiagnoser]`) compares against
-AutoMapper, Mapster, and Mapperly:
+AutoMapper, Mapster, and Mapperly. Every class has a **hand-written baseline** (`Baseline = true`) —
+the optimal manual mapping (pre-sized loops, no LINQ iterators), so the Ratio column shows overhead
+relative to hand-written code, not just to other libraries:
+
+- `SimpleMappingBenchmark` — flat creation, including a `TryMap` row.
+- `CollectionMappingBenchmark` — 1000-element collection with element conversion.
+- `NestedMappingBenchmark` — deep flattening.
+- `UpdateInPlaceBenchmark` — mapping into an existing object (0 B expected).
+- `ProjectionBenchmark` — `IQueryable` projection vs manual `Select`.
 
 ```bash
 dotnet run -c Release --project benchmarks/FusionMapper.Benchmarks -- --filter "*"

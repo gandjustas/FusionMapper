@@ -42,6 +42,12 @@ public class SimpleMappingBenchmark
     }
 
     [Benchmark]
+    public SimpleDestination? FusionMapperTryMap()
+    {
+        return _source.TryMap().To<SimpleDestination>().Value;
+    }
+
+    [Benchmark]
     public SimpleDestination Mapster()
     {
         return _source.Adapt<SimpleDestination>();
