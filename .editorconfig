@@ -78,3 +78,8 @@ dotnet_diagnostic.MA0016.severity = none
 [benchmarks/**.cs]
 dotnet_diagnostic.MA0048.severity = none
 dotnet_diagnostic.MA0016.severity = none
+
+# The AOT smoke sample groups its mapping models with the program, like the test fixtures.
+[samples/**.cs]
+dotnet_diagnostic.MA0048.severity = none
+dotnet_diagnostic.MA0016.severity = none

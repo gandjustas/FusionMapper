@@ -130,6 +130,8 @@ public class AllocationBudgetTests
                     var item = source[i];
                     destination[i] = new ItemTarget { Name = item.Name, Value = item.Value };
                 }
+
+                return destination;
             },
             CollectionIterations);
 
@@ -152,6 +154,8 @@ public class AllocationBudgetTests
                     var item = source[i];
                     destination[i] = new ItemTarget { Name = item.Name, Value = item.Value };
                 }
+
+                return destination;
             },
             CollectionIterations);
 
@@ -173,6 +177,8 @@ public class AllocationBudgetTests
                 {
                     destination.Add(new ItemTarget { Name = item.Name, Value = item.Value });
                 }
+
+                return destination;
             },
             CollectionIterations);
 
@@ -198,6 +204,7 @@ public class AllocationBudgetTests
 
                 target.Items.Clear();
                 target.Items.AddRange(mappedItems);
+                return target;
             },
             CollectionIterations);
 
@@ -219,6 +226,7 @@ public class AllocationBudgetTests
                 target.Age = source.Age;
                 target.Skills.Clear();
                 target.Skills.AddRange(source.Skills);
+                return target;
             },
             CollectionIterations);
 

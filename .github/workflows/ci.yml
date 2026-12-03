@@ -74,3 +74,27 @@ jobs:
           name: test-results-interceptors-${{ matrix.interceptors }}
           path: TestResults/
           if-no-files-found: ignore
+
+  aot-smoke:
+    name: NativeAOT smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Install AOT prerequisites
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+
+      # Publishes with trim/AOT warnings as errors and runs the allocation budgets
+      # inside the native binary — a Debug regression is a published-binary regression.
+      - name: Publish NativeAOT smoke
+        run: dotnet publish samples/FusionMapper.AotSmoke/FusionMapper.AotSmoke.csproj -c Release -r linux-x64
+
+      - name: Run NativeAOT smoke
+        run: samples/FusionMapper.AotSmoke/bin/Release/net10.0/linux-x64/publish/FusionMapper.AotSmoke
