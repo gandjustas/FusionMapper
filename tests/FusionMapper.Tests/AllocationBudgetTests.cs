@@ -187,6 +187,30 @@ public class AllocationBudgetTests
     }
 
     [Test]
+    public async Task List_To_ReadOnlyList_Map_With_Conversion_Allocates_Only_Elements_And_Array()
+    {
+        var source = CreateItems(ItemCount);
+
+        var mapped = AllocationGate.MeasureBytes(() => source.Map().To<IReadOnlyList<ItemTarget>>(), CollectionIterations);
+        var handWritten = AllocationGate.MeasureBytes(
+            () =>
+            {
+                var destination = new ItemTarget[source.Count];
+                for (var i = 0; i < source.Count; i++)
+                {
+                    var item = source[i];
+                    destination[i] = new ItemTarget { Name = item.Name, Value = item.Value };
+                }
+
+                return destination;
+            },
+            CollectionIterations);
+
+        await Assert.That(handWritten).IsGreaterThan(0L);
+        await Assert.That(mapped).IsEqualTo(handWritten);
+    }
+
+    [Test]
     public async Task Update_In_Place_Collection_Matches_HandWritten_Materialize_And_Refill()
     {
         var source = new OrderSource { Items = CreateItems(ItemCount) };

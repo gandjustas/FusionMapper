@@ -430,6 +430,24 @@ class MappingBuilder(Compilation compilation)
             "System.Collections.Generic.IReadOnlyList<T>";
     }
 
+    // Интерфейсы, которые реализует T[]: материализация массивом сохраняет контракт.
+    // IList<T>/ICollection<T> исключены — массив фиксированного размера, а эти
+    // интерфейсы подразумевают возможность добавления элементов.
+    private static bool IsReadOnlyCollectionInterface(ITypeSymbol type)
+    {
+        if (type is not INamedTypeSymbol named || !named.IsGenericType)
+        {
+            return false;
+        }
+
+        var constructedFrom = named.ConstructedFrom.ToDisplayString();
+
+        return constructedFrom is
+            "System.Collections.Generic.IEnumerable<T>" or
+            "System.Collections.Generic.IReadOnlyCollection<T>" or
+            "System.Collections.Generic.IReadOnlyList<T>";
+    }
+
     private ObjectMapping ResolveObjectMapping(
         ITypeSymbol source,
         INamedTypeSymbol target)
@@ -836,6 +854,14 @@ class MappingBuilder(Compilation compilation)
             // List<T> с преобразованием элементов: MapList с предвыделением ёмкости
             // по Count вместо Select-итератора и роста списка в collection expression.
             plan = plan with { MethodBodyCreation = CollectionCreationKind.ListMapLoop };
+        }
+        else if (IsReadOnlyCollectionInterface(target))
+        {
+            // ReadOnly-интерфейсы с преобразованием элементов: T[] через MapCollection
+            // с точной аллокацией по Count. Collection expression [.. Select(...)]
+            // разворачивается в Select-итератор + List<T> с ростом массива — лишние
+            // аллокации и время на каждом вызове.
+            plan = plan with { MethodBodyCreation = CollectionCreationKind.CollectionMapLoop };
         }
 
         return new CollectionMapping
