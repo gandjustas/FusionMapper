@@ -54,7 +54,17 @@ analyzing the extension method body (ForMember…Ignore / ForAllOtherMembers pat
 
 - [x] Symbol-based, version-independent AutoMapper API resolution (`AutoMapperApi`)
 - [x] Config-driven extraction with extension plugins + body auto-analysis (`PairExtractor`)
-- [x] `analyze` command (validated on RosGrant: 2448 pairs, AutoMapper 13 & 14 detected)
-- [ ] `plan` / `migrate` engine port (planner, conversion generator, Roslyn-based rewriter)
-- [ ] Reuse FusionMapper convention matching (link shared source from SourceGenerator)
-- [ ] Tests across AutoMapper 13–17 (synthetic projects)
+- [x] `analyze` / `plan` / `migrate` commands (RosGrant: 2448 pairs, AutoMapper 13 & 14; award migrate reproduces prior tool: 69 pairs, 87 calls, 14 profiles)
+- [x] Reuse FusionMapper convention matching (`MemberResolution.cs` extracted from SourceGenerator, linked into tool; generator tests 44/0)
+- [x] Version-independence tests (AutoMapper 13.0.1 & 17.0.0, TUnit, 2/0)
+
+## Commands
+
+```bash
+fusion-migrate analyze [solution] [-c config.json] [-o out]
+fusion-migrate plan    [solution] [-c config.json] [-o out]
+fusion-migrate migrate [scopeDir] [-s solution] [-c config.json] [-o out] [--apply]
+```
+
+`migrate` is a dry-run without `--apply`. After applying, add the FusionMapper package to the
+projects listed under "Projects needing FusionMapper package", then build/test the scope.
