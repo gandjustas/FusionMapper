@@ -38,6 +38,7 @@ public sealed class MapPair
     public string? ManualReason { get; set; }
     public string? IncludeBaseSource { get; set; }
     public string? IncludeBaseTarget { get; set; }
+    public List<string> AttributesNeeded { get; } = [];
 
     [JsonIgnore]
     public INamedTypeSymbol? SourceSymbol { get; set; }

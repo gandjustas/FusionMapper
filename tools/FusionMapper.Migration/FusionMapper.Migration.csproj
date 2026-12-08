@@ -26,4 +26,9 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.11" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Reuse FusionMapper's exact convention-matching core (single source of truth). -->
+    <Compile Include="..\..\src\FusionMapper.SourceGenerator\MemberResolution.cs" Link="FusionMapper\MemberResolution.cs" />
+  </ItemGroup>
+
 </Project>
