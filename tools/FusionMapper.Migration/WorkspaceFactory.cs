@@ -21,7 +21,7 @@ public static class WorkspaceFactory
             throw new FileNotFoundException($"Solution not found: {solutionPath ?? "(none)"}");
 
         var workspace = MSBuildWorkspace.Create();
-        workspace.WorkspaceFailed += (_, e) =>
+        workspace.RegisterWorkspaceFailedHandler(e =>
         {
             var msg = e.Diagnostic.Message;
             if (msg.Contains("уязвимость", StringComparison.OrdinalIgnoreCase)
@@ -30,7 +30,7 @@ public static class WorkspaceFactory
                 return;
             if (e.Diagnostic.Kind == WorkspaceDiagnosticKind.Failure)
                 log?.Invoke($"[workspace] {msg}");
-        };
+        });
 
         var solution = await workspace.OpenSolutionAsync(solutionPath, cancellationToken: cancellationToken);
         log?.Invoke($"Loaded {solution.Projects.Count()} projects from {solutionPath}");
