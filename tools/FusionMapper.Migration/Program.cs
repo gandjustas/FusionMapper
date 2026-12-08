@@ -1,3 +1,4 @@
+using Microsoft.CodeAnalysis;
 using Microsoft.Extensions.Configuration;
 using Spectre.Console;
 using Spectre.Console.Cli;
@@ -15,6 +16,10 @@ public static class Program
             config.SetApplicationName("fusion-migrate");
             config.AddCommand<AnalyzeCommand>("analyze")
                 .WithDescription("Index AutoMapper mapping pairs and report migration feasibility.");
+            config.AddCommand<PlanCommand>("plan")
+                .WithDescription("Plan attribute placement and auto/manual decisions per scope.");
+            config.AddCommand<MigrateCommand>("migrate")
+                .WithDescription("Rewrite mapping calls to FusionMapper (dry-run unless --apply).");
         });
         return app.Run(args);
     }
@@ -47,21 +52,20 @@ internal sealed class AnalyzeCommand : AsyncCommand<AnalyzeCommand.Settings>
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var config = Program.LoadConfig(settings.Config);
-        var solutionPath = settings.Solution ?? config.Solution;
         var outDir = settings.Output ?? config.Output;
         Directory.CreateDirectory(outDir);
 
-        var solution = await WorkspaceFactory.LoadAsync(solutionPath, msg => AnsiConsole.MarkupLine($"[grey]{Markup.Escape(msg)}[/]"), cancellationToken);
+        var solution = await WorkspaceFactory.LoadAsync(settings.Solution ?? config.Solution, msg => AnsiConsole.MarkupLine($"[grey]{Markup.Escape(msg)}[/]"), cancellationToken);
         var pairs = await PairExtractor.ExtractAsync(solution, config);
 
-        var versions = solution.Projects
-            .Select(p => p.GetCompilationAsync(cancellationToken).GetAwaiter().GetResult())
-            .Where(c => c is not null)
-            .Select(c => AutoMapperApi.Resolve(c!))
-            .Where(a => a is not null)
-            .Select(a => a!.Version.ToString())
-            .Distinct()
-            .ToList();
+        var versions = new List<string>();
+        foreach (var p in solution.Projects)
+        {
+            var c = await p.GetCompilationAsync(cancellationToken);
+            var api = c is null ? null : AutoMapperApi.Resolve(c);
+            if (api is not null && !versions.Contains(api.Version.ToString()))
+                versions.Add(api.Version.ToString());
+        }
 
         AnsiConsole.MarkupLine($"[green]Pairs:[/] {pairs.Count}  [green]AutoMapper versions:[/] {string.Join(", ", versions)}");
         AnsiConsole.MarkupLine($"[green]Simple:[/] {pairs.Count(p => p.IsSimple)}  [green]Whitelist:[/] {pairs.Count(p => p.Whitelist)}  [green]NullSkip:[/] {pairs.Count(p => p.NullSkipAll)}  [green]Manual-configs:[/] {pairs.Count(p => p.Configs.Any(c => c.Kind == ConfigKind.Manual))}");
@@ -71,9 +75,115 @@ internal sealed class AnalyzeCommand : AsyncCommand<AnalyzeCommand.Settings>
             table.AddRow(g.Key, g.Count().ToString());
         AnsiConsole.Write(table);
 
-        var json = JsonSerializer.Serialize(pairs, new JsonSerializerOptions { WriteIndented = true });
         var reportPath = Path.Combine(outDir, "pairs.json");
-        await File.WriteAllTextAsync(reportPath, json, cancellationToken);
+        await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(pairs, new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
+        AnsiConsole.MarkupLine($"[grey]Report:[/] {reportPath}");
+        return 0;
+    }
+}
+
+internal sealed class PlanCommand : AsyncCommand<PlanCommand.Settings>
+{
+    public sealed class Settings : CommandSettings
+    {
+        [CommandArgument(0, "[solution]")]
+        public string? Solution { get; init; }
+
+        [CommandOption("-c|--config")]
+        public string? Config { get; init; }
+
+        [CommandOption("-o|--output")]
+        public string? Output { get; init; }
+    }
+
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var config = Program.LoadConfig(settings.Config);
+        var outDir = settings.Output ?? config.Output;
+        Directory.CreateDirectory(outDir);
+        var solution = await WorkspaceFactory.LoadAsync(settings.Solution ?? config.Solution, null, cancellationToken);
+        var pairs = await PairExtractor.ExtractAsync(solution, config);
+        var attributes = Planner.Plan(pairs, pairs);
+        AnsiConsole.MarkupLine($"[green]Pairs:[/] {pairs.Count}  [green]Auto:[/] {pairs.Count(p => p.ManualReason is null)}  [green]Attributes:[/] {attributes.Count}");
+        var table = new Table().AddColumns("Manual reason", "Count");
+        foreach (var g in pairs.Where(p => p.ManualReason is not null).GroupBy(p => p.ManualReason!.Split(':')[0]).OrderByDescending(g => g.Count()))
+            table.AddRow(g.Key, g.Count().ToString());
+        AnsiConsole.Write(table);
+        await File.WriteAllTextAsync(Path.Combine(outDir, "plan.json"), JsonSerializer.Serialize(new { pairs, attributes }, new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
+        return 0;
+    }
+}
+
+internal sealed class MigrateCommand : AsyncCommand<MigrateCommand.Settings>
+{
+    public sealed class Settings : CommandSettings
+    {
+        [CommandArgument(0, "[scope]")]
+        public string? Scope { get; init; }
+
+        [CommandOption("-s|--solution")]
+        public string? Solution { get; init; }
+
+        [CommandOption("-c|--config")]
+        public string? Config { get; init; }
+
+        [CommandOption("-o|--output")]
+        public string? Output { get; init; }
+
+        [CommandOption("--apply")]
+        public bool Apply { get; init; }
+    }
+
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        var config = Program.LoadConfig(settings.Config);
+        var outDir = settings.Output ?? config.Output;
+        Directory.CreateDirectory(outDir);
+        var solution = await WorkspaceFactory.LoadAsync(settings.Solution ?? config.Solution, msg => AnsiConsole.MarkupLine($"[grey]{Markup.Escape(msg)}[/]"), cancellationToken);
+
+        var scope = Path.GetFullPath(settings.Scope ?? config.Scope ?? Path.GetDirectoryName(solution.FilePath!)!);
+        var allPairs = await PairExtractor.ExtractAsync(solution, config);
+        var modulePairs = allPairs.Where(p => p.FilePath.StartsWith(scope.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)).ToList();
+        AnsiConsole.MarkupLine($"[green]Scope pairs:[/] {modulePairs.Count} (global {allPairs.Count})");
+
+        var attributes = Planner.Plan(allPairs, modulePairs);
+        var compilations = new Dictionary<string, Compilation>();
+        foreach (var project in solution.Projects)
+        {
+            if (project.FilePath is null || !project.FilePath.StartsWith(scope.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+                continue;
+            var comp = await project.GetCompilationAsync(cancellationToken);
+            if (comp is not null)
+                compilations[project.Name] = comp;
+        }
+        var conversions = ConversionGenerator.Generate(modulePairs, compilations);
+        AnsiConsole.MarkupLine($"[green]Auto:[/] {modulePairs.Count(p => p.ManualReason is null)}  [green]Conversions:[/] {conversions.Count(c => c.Usable)}/{conversions.Count}  [green]Attributes:[/] {attributes.Count}");
+
+        var result = await MigrationRewriter.ApplyAsync(solution, modulePairs, attributes, conversions, scope, settings.Apply, config);
+        AnsiConsole.MarkupLine($"[green]Calls rewritten:[/] {result.CallsRewritten}  [green]Profiles removed:[/] {result.ProfilesRemoved}  [green]Changed files:[/] {result.ChangedFiles.Count} (apply={settings.Apply})");
+        if (result.ProjectsNeedingPackage.Count > 0)
+        {
+            AnsiConsole.MarkupLine("[yellow]Projects needing FusionMapper package:[/]");
+            foreach (var p in result.ProjectsNeedingPackage.Distinct())
+                AnsiConsole.MarkupLine($"  {Markup.Escape(p)}");
+        }
+        foreach (var w in result.Warnings.Take(50))
+            AnsiConsole.MarkupLine($"[grey]{Markup.Escape(w)}[/]");
+
+        var report = new
+        {
+            scope,
+            apply = settings.Apply,
+            autoPairs = modulePairs.Where(p => p.ManualReason is null).Select(p => new { p.Key, p.FilePath, p.Line }),
+            manualPairs = modulePairs.Where(p => p.ManualReason is not null).Select(p => new { p.Key, p.FilePath, p.Line, p.ManualReason, p.Flags }),
+            attributes = attributes.Select(a => new { a.TargetType, a.MemberName, a.Kind, a.Path }),
+            conversions = conversions.Select(c => new { c.Pair.Key, c.MethodName, usable = c.Usable, problems = c.Problems }),
+            changedFiles = result.ChangedFiles,
+            projectsNeedingPackage = result.ProjectsNeedingPackage.Distinct(),
+            warnings = result.Warnings,
+        };
+        var reportPath = Path.Combine(outDir, $"migrate-{Path.GetFileName(scope.TrimEnd('\\'))}.json");
+        await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
         AnsiConsole.MarkupLine($"[grey]Report:[/] {reportPath}");
         return 0;
     }
