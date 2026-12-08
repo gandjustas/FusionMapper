@@ -1137,45 +1137,12 @@ class MappingBuilder(Compilation compilation)
         return false;
     }
 
-    private bool TryResolveExactOrCaseInsensitiveSourcePath(
+    private static bool TryResolveExactOrCaseInsensitiveSourcePath(
     ITypeSymbol sourceType,
     string suffix,
     out ResolvedPath path)
     {
-        path = default!;
-
-        if (string.IsNullOrEmpty(suffix))
-        {
-            return false;
-        }
-
-        var cleanSuffix = suffix.TrimStart('_');
-        var members = GetReadableMembers(sourceType);
-
-        var exact = members.FirstOrDefault(m => m.Name == cleanSuffix || m.Name == suffix);
-
-        if (exact is { Name: { }, Type: { } exactType })
-        {
-            path = new ResolvedPath(
-                [new ResolvedSegment(exact.Name, exactType)],
-                exactType);
-
-            return true;
-        }
-
-        var caseInsensitive = members.FirstOrDefault(m =>
-            string.Equals(m.Name, cleanSuffix, StringComparison.OrdinalIgnoreCase));
-
-        if (caseInsensitive is { Name: { }, Type: { } caseInsensitiveType })
-        {
-            path = new ResolvedPath(
-                [new ResolvedSegment(caseInsensitive.Name, caseInsensitiveType)],
-                caseInsensitiveType);
-
-            return true;
-        }
-
-        return false;
+        return MemberResolution.TryResolveExactOrCaseInsensitive(sourceType, suffix, out path);
     }
 
     private bool TryResolveAggregate(
@@ -1655,7 +1622,7 @@ class MappingBuilder(Compilation compilation)
         }
     }
 
-    private bool TryResolveAggregateSelectorPath(
+    private static bool TryResolveAggregateSelectorPath(
     ITypeSymbol elementType,
     string leftSelectorSuffix,
     string trailingSelectorSuffix,
@@ -1748,72 +1715,12 @@ class MappingBuilder(Compilation compilation)
         }
     }
 
-    private bool TryResolveSourcePath(
+    private static bool TryResolveSourcePath(
     ITypeSymbol sourceType,
     string suffix,
     out ResolvedPath path)
     {
-        path = default!;
-
-        if (string.IsNullOrEmpty(suffix))
-        {
-            return false;
-        }
-
-        var cleanSuffix = suffix.TrimStart('_');
-
-        var members = GetReadableMembers(sourceType);
-
-        var exact = members.FirstOrDefault(m => m.Name == cleanSuffix || m.Name == suffix);
-
-        if (exact is { Name: { }, Type: { } exactType })
-        {
-            path = new ResolvedPath(
-                [new ResolvedSegment(exact.Name, exactType)],
-                exactType);
-
-            return true;
-        }
-
-        var caseInsensitive = members.FirstOrDefault(m =>
-            string.Equals(m.Name, cleanSuffix, StringComparison.OrdinalIgnoreCase));
-
-        if (caseInsensitive is { Name: { }, Type: { } caseInsensitiveType })
-        {
-            path = new ResolvedPath(
-                [new ResolvedSegment(caseInsensitive.Name, caseInsensitiveType)],
-                caseInsensitiveType);
-
-            return true;
-        }
-
-        foreach (var member in members.OrderByDescending(m => m.Name.Length))
-        {
-            if (!cleanSuffix.StartsWith(member.Name, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (cleanSuffix.Length <= member.Name.Length)
-            {
-                continue;
-            }
-
-            var remainingSuffix = cleanSuffix[member.Name.Length..];
-
-            if (!TryResolveSourcePath(member.Type, remainingSuffix, out var nestedPath))
-            {
-                continue;
-            }
-
-            path = new ResolvedPath(
-                [new ResolvedSegment(member.Name, member.Type), .. nestedPath.Segments],
-                nestedPath.FinalType);
-
-            return true;
-        }
-
-        return false;
+        return MemberResolution.TryResolveFlattenedPath(sourceType, suffix, out path);
     }
 
     private bool TryResolveExplicitSourcePath(
@@ -1965,51 +1872,7 @@ class MappingBuilder(Compilation compilation)
 
     private static IEnumerable<ReadableMember> GetReadableMembersCore(ITypeSymbol type)
     {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var currentType in GetTypeAndBaseTypes(type))
-        {
-            foreach (var property in currentType.GetMembers().OfType<IPropertySymbol>())
-            {
-                if (property.IsStatic || property.Parameters.Length > 0 || property.GetMethod is null)
-                {
-                    continue;
-                }
-
-                if (!IsAccessibleFromGeneratedCode(property) ||
-                    !IsAccessibleFromGeneratedCode(property.GetMethod))
-                {
-                    continue;
-                }
-
-                if (!seen.Add(property.Name))
-                {
-                    continue;
-                }
-
-                yield return new ReadableMember(property.Name, property.Type);
-            }
-
-            foreach (var field in currentType.GetMembers().OfType<IFieldSymbol>())
-            {
-                if (field.IsStatic)
-                {
-                    continue;
-                }
-
-                if (!IsAccessibleFromGeneratedCode(field))
-                {
-                    continue;
-                }
-
-                if (!seen.Add(field.Name))
-                {
-                    continue;
-                }
-
-                yield return new ReadableMember(field.Name, field.Type);
-            }
-        }
+        return MemberResolution.GetReadableMembers(type);
     }
     private static IEnumerable<TargetMemberInfo> GetTargetMembersCore(INamedTypeSymbol type)
     {
@@ -2158,7 +2021,7 @@ class MappingBuilder(Compilation compilation)
         return false;
     }
 
-    private static bool IsAccessibleFromGeneratedCode(ISymbol symbol) => symbol.DeclaredAccessibility == Accessibility.Public;
+    private static bool IsAccessibleFromGeneratedCode(ISymbol symbol) => MemberResolution.IsAccessible(symbol);
 
     private bool IsCollection(
         ITypeSymbol type,
@@ -2286,12 +2149,7 @@ class MappingBuilder(Compilation compilation)
     }
 
     private static IEnumerable<ITypeSymbol> GetTypeAndBaseTypes(ITypeSymbol type)
-    {
-        for (var current = type; current is not null; current = current.BaseType)
-        {
-            yield return current;
-        }
-    }
+        => MemberResolution.GetTypeAndBaseTypes(type);
 
     private static readonly (AggregateKind Kind, string Suffix)[] AggregateSuffixes =
 [
@@ -2307,12 +2165,6 @@ class MappingBuilder(Compilation compilation)
         (AggregateKind.Max, nameof(AggregateKind.Max)),
         (AggregateKind.Min, nameof(AggregateKind.Min))
     ];
-
-    private sealed record ReadableMember(string Name, ITypeSymbol Type);
-
-    private sealed record ResolvedPath(ImmutableArray<ResolvedSegment> Segments, ITypeSymbol FinalType);
-
-    private sealed record ResolvedSegment(string Name, ITypeSymbol Type);
 
     /// <summary>
     /// Детали сбоя явного пути: какой сегмент не нашёлся, что было доступно в этой точке
