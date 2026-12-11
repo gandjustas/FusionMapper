@@ -37,46 +37,9 @@ public static class MigrationRewriter
         var convByKey = usableConversions.ToDictionary(c => (c.Pair.SourceType, c.Pair.TargetType), c => c);
         bool IsMigrated(MapPair p) => (p.ManualReason is null || convKeys.Contains((p.SourceType, p.TargetType))) && NotProjection(p.SourceType, p.TargetType) && PairAccessible(p);
 
-        var fileEdits = new Dictionary<string, List<TextEdit>>(StringComparer.OrdinalIgnoreCase);
-        var fileTrees = new Dictionary<string, SyntaxTree>(StringComparer.OrdinalIgnoreCase);
-        var usingAdded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var buffer = new EditBuffer();
         var changedProjects = new HashSet<Project>();
         var projectsWithCalls = new HashSet<Project>();
-
-        void AddEdit(string filePath, SyntaxTree tree, TextEdit edit)
-        {
-            if (!fileEdits.TryGetValue(filePath, out var list))
-                fileEdits[filePath] = list = [];
-            list.Add(edit);
-            fileTrees[filePath] = tree;
-        }
-
-        void AddRemoval(string filePath, SyntaxTree tree, int start, int end)
-        {
-            var text = tree.GetText();
-            var firstLine = text.Lines.GetLineFromPosition(start);
-            var lastLine = text.Lines.GetLineFromPosition(Math.Max(start, end - 1));
-            var before = text.ToString(Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(firstLine.Start, start));
-            var after = text.ToString(Microsoft.CodeAnalysis.Text.TextSpan.FromBounds(end, lastLine.End));
-            if (before.All(char.IsWhiteSpace) && after.All(char.IsWhiteSpace))
-                AddEdit(filePath, tree, new TextEdit(firstLine.Start, lastLine.EndIncludingLineBreak - firstLine.Start, ""));
-            else
-                AddEdit(filePath, tree, new TextEdit(start, end - start, ""));
-        }
-
-        void EnsureUsing(string filePath, SyntaxTree tree, SyntaxNode root)
-        {
-            if (usingAdded.Contains(filePath))
-                return;
-            var usings = root.DescendantNodes().OfType<UsingDirectiveSyntax>().ToList();
-            if (usings.Any(u => u.Name!.ToString() == "FusionMapper"))
-            { usingAdded.Add(filePath); return; }
-            if (usings.Count > 0)
-                AddEdit(filePath, tree, new TextEdit(usings[^1].Span.End, 0, "\r\nusing FusionMapper;"));
-            else
-                AddEdit(filePath, tree, new TextEdit(root.SpanStart, 0, "using FusionMapper;\r\n\r\n"));
-            usingAdded.Add(filePath);
-        }
 
         foreach (var project in solution.Projects)
         {
@@ -121,9 +84,9 @@ public static class MigrationRewriter
                     if (replacement is null)
                         continue;
                     if (replacement.Value.StatementLevel && inv.Parent is ExpressionStatementSyntax parentStmt)
-                        AddEdit(tree.FilePath, tree, new TextEdit(parentStmt.SpanStart, parentStmt.Span.Length, replacement.Value.Text));
+                        buffer.AddEdit(tree.FilePath, tree, new TextEdit(parentStmt.SpanStart, parentStmt.Span.Length, replacement.Value.Text));
                     else
-                        AddEdit(tree.FilePath, tree, new TextEdit(inv.SpanStart, inv.Span.Length, replacement.Value.Text));
+                        buffer.AddEdit(tree.FilePath, tree, new TextEdit(inv.SpanStart, inv.Span.Length, replacement.Value.Text));
                     rewritten.Add((inv.SpanStart, inv.Span.End));
                     result.CallsRewritten++;
                     fileHasRewrites = true;
@@ -144,7 +107,7 @@ public static class MigrationRewriter
                     var hasOtherMembers = profile.Members.Any(m => m is not ConstructorDeclarationSyntax);
                     if (!hasOtherMembers)
                     {
-                        AddRemoval(tree.FilePath, tree, profile.SpanStart, profile.Span.End);
+                        buffer.AddRemoval(tree.FilePath, tree, profile.SpanStart, profile.Span.End);
                         removed.Add((profile.SpanStart, profile.Span.End));
                         result.ProfilesRemoved++;
                     }
@@ -155,7 +118,7 @@ public static class MigrationRewriter
                             var stmt = p.CreateMapSyntax!.Ancestors().OfType<ExpressionStatementSyntax>().FirstOrDefault();
                             if (stmt is null)
                                 continue;
-                            AddRemoval(tree.FilePath, tree, stmt.SpanStart, stmt.Span.End);
+                            buffer.AddRemoval(tree.FilePath, tree, stmt.SpanStart, stmt.Span.End);
                             removed.Add((stmt.SpanStart, stmt.Span.End));
                         }
                         result.ProfilesRemoved++;
@@ -163,7 +126,7 @@ public static class MigrationRewriter
                     changedProjects.Add(project);
                 }
 
-                RemovePlumbing(root, model, api, tree, rewritten, removed, result, AddEdit, AddRemoval);
+                RemovePlumbing(root, model, api, tree, rewritten, removed, result, buffer.AddEdit, buffer.AddRemoval);
 
                 var excludedSet = new SpanSet(rewritten.Concat(removed));
                 var stillUsed = root.DescendantNodes().OfType<SimpleNameSyntax>().Any(n =>
@@ -180,16 +143,25 @@ public static class MigrationRewriter
                     foreach (var u in root.DescendantNodes().OfType<UsingDirectiveSyntax>()
                                  .Where(u => u.Name!.ToString().StartsWith("AutoMapper", StringComparison.Ordinal)).ToList())
                     {
-                        AddRemoval(tree.FilePath, tree, u.SpanStart, u.Span.End);
+                        buffer.AddRemoval(tree.FilePath, tree, u.SpanStart, u.Span.End);
                         removed.Add((u.SpanStart, u.Span.End));
                     }
                 }
 
                 if (fileHasRewrites)
-                    EnsureUsing(tree.FilePath, tree, root);
+                    buffer.EnsureUsing(tree.FilePath, tree, root);
             }
         }
 
+        ApplyAttributes(buffer, attributes, solution, changedProjects, result);
+        await buffer.ApplyEditsAsync(apply, result);
+        await WriteConversionFilesAsync(projectsWithCalls, usableConversions, moduleDir, config, apply, result);
+        await ReportPackagesNeedingFusionMapperAsync(changedProjects, result);
+        return result;
+    }
+
+    private static void ApplyAttributes(EditBuffer buffer, List<AttributePlan> attributes, Solution solution, HashSet<Project> changedProjects, RewriteResult result)
+    {
         foreach (var plan in attributes)
         {
             var member = plan.TargetSymbol.GetMembers().FirstOrDefault(m =>
@@ -221,85 +193,62 @@ public static class MigrationRewriter
                 }
                 var attrText = plan.Kind == "Ignore" ? "[FusionMapperIgnore]" : $"[FusionMapperProperty(\"{plan.Path}\")]";
                 var indent = GetIndent(tree.GetText(), decl.SpanStart);
-                AddEdit(tree.FilePath, tree, new TextEdit(decl.SpanStart, 0, attrText + "\r\n" + indent));
-                EnsureUsing(tree.FilePath, tree, tree.GetRoot());
+                buffer.AddEdit(tree.FilePath, tree, new TextEdit(decl.SpanStart, 0, attrText + "\r\n" + indent));
+                buffer.EnsureUsing(tree.FilePath, tree, tree.GetRoot());
                 var proj = solution.Projects.FirstOrDefault(p => p.FilePath is not null
-                    && tree.FilePath.StartsWith(Path.GetDirectoryName(p.FilePath)!, StringComparison.OrdinalIgnoreCase));
+                    && PathUtil.IsUnder(tree.FilePath, Path.GetDirectoryName(p.FilePath)!));
                 if (proj is not null)
                     changedProjects.Add(proj);
             }
         }
+    }
 
-        foreach (var (filePath, edits) in fileEdits)
+    private static async Task WriteConversionFilesAsync(HashSet<Project> projectsWithCalls, List<GeneratedConversion> usableConversions, string moduleDir, MigrationConfig config, bool apply, RewriteResult result)
+    {
+        if (usableConversions.Count == 0)
+            return;
+        foreach (var proj in projectsWithCalls.ToList())
         {
-            var tree = fileTrees[filePath];
-            var text = tree.GetText().ToString();
-            var ordered = edits.OrderByDescending(e => e.Start).ToList();
-            var changed = false;
-            foreach (var e in ordered)
-            {
-                if (e.Start < 0 || e.Start + e.Length > text.Length)
-                {
-                    result.Warnings.Add($"edit out of range in {filePath}");
-                    continue;
-                }
-                text = text.Remove(e.Start, e.Length).Insert(e.Start, e.Text);
-                changed = true;
-            }
-            if (!changed)
+            if (proj.FilePath is null || !IsUnder(proj.FilePath, moduleDir))
                 continue;
-            result.ChangedFiles.Add(filePath);
-            if (apply)
+            var projComp = await proj.GetCompilationAsync();
+            var accessible = projComp is null
+                ? usableConversions
+                : usableConversions.Where(c =>
+                    TypeVisible(projComp, c.Pair.SourceSymbol)
+                    && TypeVisible(projComp, c.Pair.TargetSymbol)).ToList();
+            if (accessible.Count == 0)
+                continue;
+            var extraUsings = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var conv in accessible)
             {
-                var encoding = tree.GetText().Encoding ?? new System.Text.UTF8Encoding(false);
-                await File.WriteAllTextAsync(filePath, text, encoding);
-            }
-        }
-
-        if (usableConversions.Count > 0)
-        {
-            foreach (var proj in projectsWithCalls.ToList())
-            {
-                if (proj.FilePath is null || !IsUnder(proj.FilePath, moduleDir))
+                var profileTree = conv.Pair.ProfileSyntax?.SyntaxTree;
+                if (profileTree is null)
                     continue;
-                var projComp = await proj.GetCompilationAsync();
-                var accessible = projComp is null
-                    ? usableConversions
-                    : usableConversions.Where(c =>
-                        TypeVisible(projComp, c.Pair.SourceSymbol)
-                        && TypeVisible(projComp, c.Pair.TargetSymbol)).ToList();
-                if (accessible.Count == 0)
-                    continue;
-                var extraUsings = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var conv in accessible)
+                foreach (var u in profileTree.GetRoot().DescendantNodes().OfType<UsingDirectiveSyntax>())
                 {
-                    var profileTree = conv.Pair.ProfileSyntax?.SyntaxTree;
-                    if (profileTree is null)
+                    var text = u.ToString().Trim();
+                    if (text.Contains("AutoMapper", StringComparison.OrdinalIgnoreCase) || text.StartsWith("using FusionMapper", StringComparison.Ordinal))
                         continue;
-                    foreach (var u in profileTree.GetRoot().DescendantNodes().OfType<UsingDirectiveSyntax>())
-                    {
-                        var text = u.ToString().Trim();
-                        if (text.Contains("AutoMapper", StringComparison.OrdinalIgnoreCase) || text.StartsWith("using FusionMapper", StringComparison.Ordinal))
-                            continue;
-                        extraUsings.Add(text.EndsWith(';') ? text : text + ";");
-                    }
+                    extraUsings.Add(text.EndsWith(';') ? text : text + ";");
                 }
-                var projConversionText = ConversionGenerator.BuildFile(accessible, extraUsings, config);
-                var convPath = Path.Combine(Path.GetDirectoryName(proj.FilePath)!, config.ConversionFileName);
-                result.ChangedFiles.Add(convPath);
-                if (apply)
-                    await File.WriteAllTextAsync(convPath, projConversionText, new System.Text.UTF8Encoding(true));
             }
+            var projConversionText = ConversionGenerator.BuildFile(accessible, extraUsings, config);
+            var convPath = Path.Combine(Path.GetDirectoryName(proj.FilePath)!, config.ConversionFileName);
+            result.ChangedFiles.Add(convPath);
+            if (apply)
+                await File.WriteAllTextAsync(convPath, projConversionText, new System.Text.UTF8Encoding(true));
         }
+    }
 
+    private static async Task ReportPackagesNeedingFusionMapperAsync(HashSet<Project> changedProjects, RewriteResult result)
+    {
         foreach (var proj in changedProjects)
         {
             var comp = await proj.GetCompilationAsync();
             if (comp?.GetTypeByMetadataName("FusionMapper.FusionMapperIgnoreAttribute") is null)
                 result.ProjectsNeedingPackage.Add(proj.FilePath ?? proj.Name);
         }
-
-        return result;
     }
 
     private static (string Text, bool StatementLevel)? TryBuildReplacement(
