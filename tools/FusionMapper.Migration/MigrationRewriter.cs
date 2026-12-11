@@ -165,10 +165,10 @@ public static class MigrationRewriter
 
                 RemovePlumbing(root, model, api, tree, rewritten, removed, result, AddEdit, AddRemoval);
 
-                var excluded = rewritten.Concat(removed).ToList();
+                var excludedSet = new SpanSet(rewritten.Concat(removed));
                 var stillUsed = root.DescendantNodes().OfType<SimpleNameSyntax>().Any(n =>
                 {
-                    if (excluded.Any(e => n.SpanStart >= e.Start && n.SpanStart < e.End))
+                    if (excludedSet.Contains(n.SpanStart))
                         return false;
                     var s = model.GetSymbolInfo(n).Symbol;
                     var ns = (s as INamespaceOrTypeSymbol)?.ContainingNamespace
@@ -266,8 +266,8 @@ public static class MigrationRewriter
                 var accessible = projComp is null
                     ? usableConversions
                     : usableConversions.Where(c =>
-                        projComp.GetTypeByMetadataName(c.Pair.SourceType) is not null
-                        && projComp.GetTypeByMetadataName(c.Pair.TargetType) is not null).ToList();
+                        TypeVisible(projComp, c.Pair.SourceSymbol)
+                        && TypeVisible(projComp, c.Pair.TargetSymbol)).ToList();
                 if (accessible.Count == 0)
                     continue;
                 var extraUsings = new HashSet<string>(StringComparer.Ordinal);
@@ -476,6 +476,20 @@ public static class MigrationRewriter
     {
         bool InRemoved(int pos) => removed.Any(s => pos >= s.Start && pos < s.End);
 
+        // Resolve every identifier's symbol once per file instead of re-scanning per field/parameter.
+        var referencesBySymbol = new Dictionary<ISymbol, List<IdentifierNameSyntax>>(SymbolEqualityComparer.Default);
+        foreach (var id in root.DescendantNodes().OfType<IdentifierNameSyntax>())
+        {
+            var s = model.GetSymbolInfo(id).Symbol;
+            if (s is null)
+                continue;
+            if (!referencesBySymbol.TryGetValue(s, out var list))
+                referencesBySymbol[s] = list = [];
+            list.Add(id);
+        }
+        List<IdentifierNameSyntax> Refs(ISymbol sym) =>
+            referencesBySymbol.TryGetValue(sym, out var list) ? list.Where(n => !InRemoved(n.SpanStart)).ToList() : [];
+
         foreach (var fieldDecl in root.DescendantNodes().OfType<FieldDeclarationSyntax>().ToList())
         {
             if (InRemoved(fieldDecl.SpanStart))
@@ -487,9 +501,7 @@ public static class MigrationRewriter
             if (fieldSym is null || !api.IsMapperType(fieldSym.Type))
                 continue;
 
-            var references = root.DescendantNodes().OfType<IdentifierNameSyntax>()
-                .Where(n => !InRemoved(n.SpanStart) && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(n).Symbol, fieldSym))
-                .ToList();
+            var references = Refs(fieldSym);
 
             var assignmentStmts = new List<ExpressionStatementSyntax>();
             var remaining = false;
@@ -530,9 +542,7 @@ public static class MigrationRewriter
                     var paramSym = model.GetDeclaredSymbol(param);
                     if (paramSym is null || !api.IsMapperType(paramSym.Type))
                         continue;
-                    var paramRefs = root.DescendantNodes().OfType<IdentifierNameSyntax>()
-                        .Where(n => !InRemoved(n.SpanStart) && SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(n).Symbol, paramSym))
-                        .ToList();
+                    var paramRefs = Refs(paramSym);
                     var allInAssignments = paramRefs.Count > 0 && paramRefs.All(n => assignmentStmts.Any(s => n.SpanStart >= s.SpanStart && n.SpanStart < s.Span.End));
                     if (paramRefs.Count == 0 || allInAssignments)
                     {
@@ -606,6 +616,26 @@ public static class MigrationRewriter
         return true;
     }
 
+    private static bool TypeVisible(Compilation comp, ITypeSymbol? type)
+    {
+        var name = MetadataName(type);
+        return name is not null && comp.GetTypeByMetadataName(name) is not null;
+    }
+
+    // Fully-qualified metadata name (handles generic arity and nested types), unlike the display name.
+    private static string? MetadataName(ITypeSymbol? type)
+    {
+        if (type is not INamedTypeSymbol named)
+            return null;
+        var parts = new List<string>();
+        for (INamedTypeSymbol? cur = named; cur is not null; cur = cur.ContainingType)
+            parts.Add(cur.Arity > 0 ? $"{cur.Name}`{cur.Arity}" : cur.Name);
+        parts.Reverse();
+        var ns = named.ContainingNamespace;
+        var prefix = ns is null || ns.IsGlobalNamespace ? "" : ns.ToDisplayString() + ".";
+        return prefix + string.Join("+", parts);
+    }
+
     private static bool IsInExpressionTree(SyntaxNode node, SemanticModel model)
     {
         foreach (var lambda in node.Ancestors().OfType<LambdaExpressionSyntax>())
@@ -627,4 +657,37 @@ public static class MigrationRewriter
 
     private static bool IsUnder(string filePath, string dir) =>
         filePath.StartsWith(dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+
+    // O(log n) point-in-span-set query via sorted starts + prefix-max ends.
+    private sealed class SpanSet
+    {
+        private readonly (int Start, int End)[] _spans;
+        private readonly int[] _prefixMaxEnd;
+
+        public SpanSet(IEnumerable<(int Start, int End)> spans)
+        {
+            _spans = spans.OrderBy(s => s.Start).ToArray();
+            _prefixMaxEnd = new int[_spans.Length];
+            var max = int.MinValue;
+            for (var i = 0; i < _spans.Length; i++)
+            {
+                max = Math.Max(max, _spans[i].End);
+                _prefixMaxEnd[i] = max;
+            }
+        }
+
+        public bool Contains(int pos)
+        {
+            int lo = 0, hi = _spans.Length - 1, idx = -1;
+            while (lo <= hi)
+            {
+                var mid = (lo + hi) / 2;
+                if (_spans[mid].Start <= pos)
+                { idx = mid; lo = mid + 1; }
+                else
+                    hi = mid - 1;
+            }
+            return idx >= 0 && _prefixMaxEnd[idx] > pos;
+        }
+    }
 }

@@ -1,3 +1,4 @@
+using FusionMapper.SourceGenerator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -155,22 +156,10 @@ public static class ConversionGenerator
 
     private static (string Path, ITypeSymbol Type)? FindConventionSource(ITypeSymbol source, string targetMember)
     {
-        foreach (var m in ConventionMatcher.GetReadableMembers(source))
-        {
-            if (string.Equals(m.Name, targetMember, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(m.Name.TrimStart('_'), targetMember.TrimStart('_'), StringComparison.OrdinalIgnoreCase))
-                return (m.Name, m.Type);
-        }
-        foreach (var m in ConventionMatcher.GetReadableMembers(source))
-        {
-            if (targetMember.Length > m.Name.Length && targetMember.StartsWith(m.Name, StringComparison.OrdinalIgnoreCase))
-            {
-                var nested = FindConventionSource(m.Type, targetMember[m.Name.Length..]);
-                if (nested is not null)
-                    return (m.Name + "." + nested.Value.Path, nested.Value.Type);
-            }
-        }
-        return null;
+        if (!MemberResolution.TryResolveFlattenedPath(source, targetMember, out var resolved))
+            return null;
+        var path = string.Join(".", resolved.Segments.Select(s => s.Name));
+        return (path, resolved.FinalType);
     }
 
     private static string ConvertValue(string accessText, ITypeSymbol accessType, ITypeSymbol memberType, Compilation compilation)

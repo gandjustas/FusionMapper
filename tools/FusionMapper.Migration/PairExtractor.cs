@@ -394,19 +394,24 @@ public static class PairExtractor
         if (call.ArgumentList.Arguments.Count != 1)
             return false;
         var inner = GetLambdaBodyInvocation(call.ArgumentList.Arguments[0].Expression);
-        if (inner?.Expression is not MemberAccessExpressionSyntax ma)
+        if (inner?.Expression is not MemberAccessExpressionSyntax)
             return false;
         var m = model.GetSymbolInfo(inner).Symbol as IMethodSymbol;
         if (m is null || api.ClassifyMemberOption(m) != MemberOptionKind.Condition)
             return false;
-        // Condition((src, dest, srcMember) => srcMember != null)
-        if (inner.ArgumentList.Arguments.Count != 1)
+        // Condition((src, dest, member) => member != null) — match the member parameter by symbol, not name.
+        if (inner.ArgumentList.Arguments.Count != 1
+            || inner.ArgumentList.Arguments[0].Expression is not ParenthesizedLambdaExpressionSyntax condLambda)
             return false;
-        var condLambda = inner.ArgumentList.Arguments[0].Expression as LambdaExpressionSyntax;
-        if (condLambda?.Body is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.NotEqualsExpression } ne)
+        var parameters = condLambda.ParameterList.Parameters;
+        if (parameters.Count < 3 || model.GetDeclaredSymbol(parameters[2]) is not IParameterSymbol memberParam)
             return false;
-        return (ne.Left is IdentifierNameSyntax l && l.Identifier.Text == "srcMember" && ne.Right is LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression })
-            || (ne.Right is IdentifierNameSyntax r && r.Identifier.Text == "srcMember" && ne.Left is LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression });
+        if (condLambda.Body is not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.NotEqualsExpression } ne)
+            return false;
+        bool IsMember(IdentifierNameSyntax id) => SymbolEqualityComparer.Default.Equals(model.GetSymbolInfo(id).Symbol, memberParam);
+        static bool IsNull(ExpressionSyntax e) => e is LiteralExpressionSyntax { RawKind: (int)SyntaxKind.NullLiteralExpression };
+        return (ne.Left is IdentifierNameSyntax l && IsMember(l) && IsNull(ne.Right))
+            || (ne.Right is IdentifierNameSyntax r && IsMember(r) && IsNull(ne.Left));
     }
 
     private static string ArgCode(InvocationExpressionSyntax call)

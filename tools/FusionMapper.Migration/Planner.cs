@@ -16,6 +16,7 @@ public static class Planner
 {
     public static List<AttributePlan> Plan(List<MapPair> allPairs, List<MapPair> modulePairs)
     {
+        var byTarget = allPairs.ToLookup(p => p.TargetType);
         foreach (var pair in modulePairs)
         {
             if (pair.Flags.Count > 0)
@@ -114,7 +115,7 @@ public static class Planner
         foreach (var (key, plan) in candidates.ToList())
         {
             var conflict = false;
-            foreach (var other in allPairs.Where(p => p.TargetType == key.Target))
+            foreach (var other in byTarget[key.Target])
             {
                 var cfg = other.Configs.FirstOrDefault(c => string.Equals(c.MemberName, key.Member, StringComparison.OrdinalIgnoreCase));
                 if (cfg is not null)
