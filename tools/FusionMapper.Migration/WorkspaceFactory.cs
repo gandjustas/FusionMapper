@@ -32,8 +32,9 @@ public static class WorkspaceFactory
                 log?.Invoke($"[workspace] {msg}");
         });
 
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         var solution = await workspace.OpenSolutionAsync(solutionPath, cancellationToken: cancellationToken);
-        log?.Invoke($"Loaded {solution.Projects.Count()} projects from {solutionPath}");
+        log?.Invoke($"Loaded {solution.Projects.Count()} projects from {solutionPath} in {sw.Elapsed.TotalSeconds:F1}s");
         return solution;
     }
 
