@@ -95,4 +95,30 @@ public class EndToEndTests
         var (exit, output) = await project.BuildAsync();
         await Assert.That(exit).IsEqualTo(0);
     }
+
+    private const string ProjectionSource = "using AutoMapper;\nusing System.Linq.Expressions;\n" + Models + """
+        public class P : Profile { public P() { CreateMap<Source, Destination>(); } }
+        public class Service
+        {
+            private readonly IMapper _mapper;
+            public Service(IMapper mapper) { _mapper = mapper; }
+            public Expression<Func<Source, Destination>> Selector() => x => _mapper.Map<Destination>(x);
+        }
+        """;
+
+    [Test]
+    public async Task ProjectionCall_DefaultOff_LeftAsIs()
+    {
+        await using var project = await SyntheticProject.CreateAsync(ProjectionSource, withFusionMapper: true);
+        var result = await MigrateAsync(project, new MigrationConfig());
+        await Assert.That(result.CallsRewritten).IsEqualTo(0);
+    }
+
+    [Test]
+    public async Task ProjectionCall_OptIn_Rewritten()
+    {
+        await using var project = await SyntheticProject.CreateAsync(ProjectionSource, withFusionMapper: true);
+        var result = await MigrateAsync(project, new MigrationConfig { MigrateProjections = true });
+        await Assert.That(result.CallsRewritten).IsEqualTo(1);
+    }
 }

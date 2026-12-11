@@ -12,8 +12,11 @@ public sealed class MigrationConfig
     public string GeneratedNamespace { get; set; } = "FusionMapper.Migration.Generated";
     public string GeneratedClassName { get; set; } = "FusionConversions";
     public string ConversionFileName { get; set; } = "FusionConversions.g.cs";
-    public string FusionMapperPackageVersion { get; set; } = "1.1.2";
+    public string FusionMapperPackageVersion { get; set; } = "1.1.3";
     public bool SuppressUnmappedWarnings { get; set; } = true;
+    // Opt-in: rewrite convention-based mapping calls inside expression trees (EF projections) to
+    // Map().To<T>(). Off by default — projection translation must be validated against the real query provider.
+    public bool MigrateProjections { get; set; }
     public List<ExtensionHandler> Extensions { get; set; } = [];
 }
 
