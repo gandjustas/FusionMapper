@@ -11,6 +11,7 @@ public sealed class RewriteResult
     public List<string> ChangedFiles { get; } = [];
     public List<string> ProjectsNeedingPackage { get; } = [];
     public List<string> Warnings { get; } = [];
+    public List<FileChange> Changes { get; } = [];
     public int CallsRewritten;
     public int ProfilesRemoved;
 }
@@ -173,7 +174,7 @@ public static class MigrationRewriter
         }
 
         ApplyAttributes(buffer, attributes, solution, changedProjects, result);
-        await buffer.ApplyEditsAsync(apply, result);
+        result.Changes.AddRange(await buffer.ApplyEditsAsync(apply, result));
         await WriteConversionFilesAsync(projectsWithCalls, usableConversions, moduleDir, config, apply, result);
         await ReportPackagesNeedingFusionMapperAsync(changedProjects, result);
         return result;

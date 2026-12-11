@@ -45,6 +45,26 @@ public static class Program
     }
 
     public static void Log(string msg) => AnsiConsole.MarkupLine($"[grey]{Markup.Escape(msg)}[/]");
+
+    public static async Task VerifyBuildAsync(string solutionPath, CancellationToken cancellationToken)
+    {
+        AnsiConsole.MarkupLine("[yellow]Verifying build...[/]");
+        var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"build \"{solutionPath}\" --nologo -v q")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        using var proc = System.Diagnostics.Process.Start(psi)!;
+        var stdout = await proc.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderr = await proc.StandardError.ReadToEndAsync(cancellationToken);
+        await proc.WaitForExitAsync(cancellationToken);
+        var fmap = (stdout + stderr).Split('\n').Where(l => l.Contains("FMAP")).Select(l => l.Trim()).ToList();
+        foreach (var l in fmap.Take(50))
+            AnsiConsole.MarkupLine($"[grey]{Markup.Escape(l)}[/]");
+        AnsiConsole.MarkupLine(proc.ExitCode == 0
+            ? $"[green]Verify build OK[/] ({fmap.Count} FMAP diagnostics)"
+            : $"[red]Verify build FAILED (exit {proc.ExitCode}, {fmap.Count} FMAP diagnostics)[/]");
+    }
 }
 
 internal sealed class AnalyzeCommand : AsyncCommand<AnalyzeCommand.Settings>
@@ -137,6 +157,12 @@ internal sealed class MigrateCommand : AsyncCommand<MigrateCommand.Settings>
 
         [CommandOption("--apply")]
         public bool Apply { get; init; }
+
+        [CommandOption("--diff")]
+        public bool Diff { get; init; }
+
+        [CommandOption("--verify")]
+        public bool Verify { get; init; }
     }
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -171,6 +197,20 @@ internal sealed class MigrateCommand : AsyncCommand<MigrateCommand.Settings>
         }
         foreach (var w in result.Warnings.Take(50))
             AnsiConsole.MarkupLine($"[grey]{Markup.Escape(w)}[/]");
+
+        var scopeName = Path.GetFileName(PathUtil.TrimEndingSeparator(scope));
+        if (settings.Diff || !settings.Apply)
+        {
+            var diffPath = Path.Combine(outDir, $"migrate-{scopeName}.diff");
+            var diff = new System.Text.StringBuilder();
+            foreach (var change in result.Changes)
+                diff.Append(DiffWriter.UnifiedDiff(change.Path, change.Before, change.After));
+            await File.WriteAllTextAsync(diffPath, diff.ToString(), cancellationToken);
+            AnsiConsole.MarkupLine($"[grey]Diff:[/] {diffPath}");
+        }
+
+        if (settings.Verify && settings.Apply)
+            await Program.VerifyBuildAsync(solution.FilePath!, cancellationToken);
 
         var report = new
         {
