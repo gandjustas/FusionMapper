@@ -33,6 +33,18 @@ public static class Program
         builder.Build().Bind(config);
         return config;
     }
+
+    public static async Task<(MigrationConfig Config, string OutDir, Solution Solution)> LoadAsync(
+        string? solution, string? configPath, string? output, Action<string>? log, CancellationToken cancellationToken)
+    {
+        var config = LoadConfig(configPath);
+        var outDir = output ?? config.Output;
+        Directory.CreateDirectory(outDir);
+        var sol = await WorkspaceFactory.LoadAsync(solution ?? config.Solution, log, cancellationToken);
+        return (config, outDir, sol);
+    }
+
+    public static void Log(string msg) => AnsiConsole.MarkupLine($"[grey]{Markup.Escape(msg)}[/]");
 }
 
 internal sealed class AnalyzeCommand : AsyncCommand<AnalyzeCommand.Settings>
@@ -51,11 +63,7 @@ internal sealed class AnalyzeCommand : AsyncCommand<AnalyzeCommand.Settings>
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var config = Program.LoadConfig(settings.Config);
-        var outDir = settings.Output ?? config.Output;
-        Directory.CreateDirectory(outDir);
-
-        var solution = await WorkspaceFactory.LoadAsync(settings.Solution ?? config.Solution, msg => AnsiConsole.MarkupLine($"[grey]{Markup.Escape(msg)}[/]"), cancellationToken);
+        var (config, outDir, solution) = await Program.LoadAsync(settings.Solution, settings.Config, settings.Output, Program.Log, cancellationToken);
         var pairs = await PairExtractor.ExtractAsync(solution, config);
 
         var versions = new List<string>();
@@ -98,10 +106,7 @@ internal sealed class PlanCommand : AsyncCommand<PlanCommand.Settings>
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var config = Program.LoadConfig(settings.Config);
-        var outDir = settings.Output ?? config.Output;
-        Directory.CreateDirectory(outDir);
-        var solution = await WorkspaceFactory.LoadAsync(settings.Solution ?? config.Solution, null, cancellationToken);
+        var (config, outDir, solution) = await Program.LoadAsync(settings.Solution, settings.Config, settings.Output, null, cancellationToken);
         var pairs = await PairExtractor.ExtractAsync(solution, config);
         var attributes = Planner.Plan(pairs, pairs);
         AnsiConsole.MarkupLine($"[green]Pairs:[/] {pairs.Count}  [green]Auto:[/] {pairs.Count(p => p.ManualReason is null)}  [green]Attributes:[/] {attributes.Count}");
@@ -136,10 +141,7 @@ internal sealed class MigrateCommand : AsyncCommand<MigrateCommand.Settings>
 
     public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var config = Program.LoadConfig(settings.Config);
-        var outDir = settings.Output ?? config.Output;
-        Directory.CreateDirectory(outDir);
-        var solution = await WorkspaceFactory.LoadAsync(settings.Solution ?? config.Solution, msg => AnsiConsole.MarkupLine($"[grey]{Markup.Escape(msg)}[/]"), cancellationToken);
+        var (config, outDir, solution) = await Program.LoadAsync(settings.Solution, settings.Config, settings.Output, Program.Log, cancellationToken);
 
         var scope = Path.GetFullPath(settings.Scope ?? config.Scope ?? Path.GetDirectoryName(solution.FilePath!)!);
         var allPairs = await PairExtractor.ExtractAsync(solution, config);

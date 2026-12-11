@@ -13,29 +13,7 @@ internal static class ConventionMatcher
         => MemberResolution.GetReadableMembers(type);
 
     public static List<ISymbol> GetWritableMembers(ITypeSymbol type)
-    {
-        var result = new List<ISymbol>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var current in MemberResolution.GetTypeAndBaseTypes(type))
-        {
-            foreach (var member in current.GetMembers())
-            {
-                if (member.IsStatic || member.DeclaredAccessibility != Accessibility.Public)
-                    continue;
-                if (member is IPropertySymbol { SetMethod: not null } prop)
-                {
-                    if (seen.Add(prop.Name))
-                        result.Add(prop);
-                }
-                else if (member is IFieldSymbol { IsConst: false, IsReadOnly: false } field)
-                {
-                    if (seen.Add(field.Name))
-                        result.Add(field);
-                }
-            }
-        }
-        return result;
-    }
+        => MemberResolution.GetWritableMembers(type).ToList();
 
     public static bool HasConventionMatch(ITypeSymbol sourceType, string targetMemberName)
         => MemberResolution.TryResolveFlattenedPath(sourceType, targetMemberName, out _);

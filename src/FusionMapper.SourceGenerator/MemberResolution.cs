@@ -15,7 +15,12 @@ internal sealed record ResolvedSegment(string Name, ITypeSymbol Type);
 
 internal static class MemberResolution
 {
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ITypeSymbol, System.Runtime.CompilerServices.StrongBox<ImmutableArray<ReadableMember>>> ReadableCache = new();
+
     public static ImmutableArray<ReadableMember> GetReadableMembers(ITypeSymbol type)
+        => ReadableCache.GetValue(type, static t => new System.Runtime.CompilerServices.StrongBox<ImmutableArray<ReadableMember>>(ComputeReadableMembers(t))).Value;
+
+    private static ImmutableArray<ReadableMember> ComputeReadableMembers(ITypeSymbol type)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var result = ImmutableArray.CreateBuilder<ReadableMember>();
@@ -42,6 +47,33 @@ internal static class MemberResolution
         }
 
         return result.ToImmutable();
+    }
+
+    // Writable target members with the same accessibility rules the generator uses
+    // (excludes indexers, requires an accessible setter; fields must be non-const/non-readonly).
+    public static IEnumerable<ISymbol> GetWritableMembers(ITypeSymbol type)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var currentType in GetTypeAndBaseTypes(type))
+        {
+            foreach (var property in currentType.GetMembers().OfType<IPropertySymbol>())
+            {
+                if (property.IsStatic || property.Parameters.Length > 0 || property.SetMethod is null)
+                    continue;
+                if (!IsAccessible(property) || !IsAccessible(property.SetMethod))
+                    continue;
+                if (seen.Add(property.Name))
+                    yield return property;
+            }
+
+            foreach (var field in currentType.GetMembers().OfType<IFieldSymbol>())
+            {
+                if (field.IsStatic || field.IsConst || field.IsReadOnly || !IsAccessible(field))
+                    continue;
+                if (seen.Add(field.Name))
+                    yield return field;
+            }
+        }
     }
 
     public static bool TryResolveExactOrCaseInsensitive(ITypeSymbol sourceType, string suffix, out ResolvedPath path)
