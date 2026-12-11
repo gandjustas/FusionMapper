@@ -3,6 +3,10 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Demo app: audit direct packages only. Transitive crypto advisories ride in the
+         ASP.NET Core shared-framework closure, which transitive pinning cannot override;
+         the direct Identity/EF packages are kept on patched servicing versions. -->
+    <NuGetAuditMode>direct</NuGetAuditMode>
     <!--#if (UsePostgreSQL)-->
     <!-- Suppress NU1608 until Npgsql.EntityFrameworkCore.PostgreSQL 10.0.0 is released -->
     <WarningsNotAsErrors>NU1608</WarningsNotAsErrors>
