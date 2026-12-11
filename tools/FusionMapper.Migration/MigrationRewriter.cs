@@ -93,7 +93,7 @@ public static class MigrationRewriter
             {
                 if (tree.FilePath is null
                     || !IsUnder(tree.FilePath, Path.GetDirectoryName(project.FilePath)!)
-                    || tree.FilePath.Contains("\\obj\\") || tree.FilePath.Contains("\\bin\\"))
+                    || PathUtil.IsBuildArtifact(tree.FilePath))
                     continue;
                 var root = await tree.GetRootAsync();
                 var model = compilation.GetSemanticModel(tree);
@@ -437,7 +437,7 @@ public static class MigrationRewriter
             {
                 if (tree.FilePath is null
                     || !IsUnder(tree.FilePath, Path.GetDirectoryName(project.FilePath)!)
-                    || tree.FilePath.Contains("\\obj\\") || tree.FilePath.Contains("\\bin\\"))
+                    || PathUtil.IsBuildArtifact(tree.FilePath))
                     continue;
                 var root = await tree.GetRootAsync();
                 var model = compilation.GetSemanticModel(tree);
@@ -655,8 +655,7 @@ public static class MigrationRewriter
         return new string(lineText.TakeWhile(char.IsWhiteSpace).ToArray());
     }
 
-    private static bool IsUnder(string filePath, string dir) =>
-        filePath.StartsWith(dir.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
+    private static bool IsUnder(string filePath, string dir) => PathUtil.IsUnder(filePath, dir);
 
     // O(log n) point-in-span-set query via sorted starts + prefix-max ends.
     private sealed class SpanSet
