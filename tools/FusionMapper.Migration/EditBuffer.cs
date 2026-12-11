@@ -46,12 +46,14 @@ internal sealed class EditBuffer
         _usingAdded.Add(filePath);
     }
 
-    public async Task ApplyEditsAsync(bool apply, RewriteResult result)
+    public async Task<List<FileChange>> ApplyEditsAsync(bool apply, RewriteResult result)
     {
+        var changes = new List<FileChange>();
         foreach (var (filePath, edits) in _edits)
         {
             var tree = _trees[filePath];
-            var text = tree.GetText().ToString();
+            var before = tree.GetText().ToString();
+            var text = before;
             var ordered = edits.OrderByDescending(e => e.Start).ToList();
             var changed = false;
             foreach (var e in ordered)
@@ -67,11 +69,15 @@ internal sealed class EditBuffer
             if (!changed)
                 continue;
             result.ChangedFiles.Add(filePath);
+            changes.Add(new FileChange(filePath, before, text));
             if (apply)
             {
                 var encoding = tree.GetText().Encoding ?? new System.Text.UTF8Encoding(false);
                 await File.WriteAllTextAsync(filePath, text, encoding);
             }
         }
+        return changes;
     }
 }
+
+public sealed record FileChange(string Path, string Before, string After);
