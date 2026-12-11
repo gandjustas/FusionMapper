@@ -77,4 +77,22 @@ public class EndToEndTests
         var (exit, output) = await project.BuildAsync();
         await Assert.That(exit).IsEqualTo(0);
     }
+
+    [Test]
+    public async Task PrimaryConstructor_IMapper_Removed_MigrateThenBuild_Succeeds()
+    {
+        await using var project = await SyntheticProject.CreateAsync("using AutoMapper;\n" + Models + """
+            public class P : Profile { public P() { CreateMap<Source, Destination>(); } }
+            public class Service(IMapper mapper)
+            {
+                public Destination Map(Source s) => mapper.Map<Destination>(s);
+            }
+            """, withFusionMapper: true);
+
+        var result = await MigrateAsync(project, new MigrationConfig());
+        await Assert.That(result.CallsRewritten).IsEqualTo(1);
+
+        var (exit, output) = await project.BuildAsync();
+        await Assert.That(exit).IsEqualTo(0);
+    }
 }

@@ -561,6 +561,64 @@ public static class MigrationRewriter
                 }
             }
         }
+
+        // True when every reference to the symbol is a rewritten Map call (or there are none).
+        bool OnlyRewrittenUsages(ISymbol sym)
+        {
+            foreach (var refNode in Refs(sym))
+            {
+                var usageRoot = UsageRoot(refNode);
+                if (usageRoot is InvocationExpressionSyntax inv && rewritten.Any(r => r.Start == inv.SpanStart))
+                    continue;
+                return false;
+            }
+            return true;
+        }
+
+        void RemoveParameter(ParameterSyntax param, SeparatedSyntaxList<ParameterSyntax> parameters, int i)
+        {
+            int start = param.SpanStart, end = param.Span.End;
+            if (i < parameters.Count - 1)
+                end = parameters[i + 1].SpanStart;
+            else if (i > 0)
+                start = parameters[i - 1].Span.End;
+            addEdit(tree.FilePath, tree, new TextEdit(start, end - start, ""));
+            removed.Add((start, end));
+        }
+
+        // Primary-constructor parameters (C# 12) of IMapper type used directly, without a field.
+        foreach (var classDecl in root.DescendantNodes().OfType<ClassDeclarationSyntax>().ToList())
+        {
+            if (classDecl.ParameterList is null || InRemoved(classDecl.SpanStart))
+                continue;
+            var parameters = classDecl.ParameterList.Parameters;
+            for (var i = 0; i < parameters.Count; i++)
+            {
+                var param = parameters[i];
+                var paramSym = model.GetDeclaredSymbol(param);
+                if (paramSym is null || !api.IsMapperType(paramSym.Type))
+                    continue;
+                if (OnlyRewrittenUsages(paramSym))
+                    RemoveParameter(param, parameters, i);
+                else
+                    result.Warnings.Add($"{tree.FilePath}: primary-constructor IMapper parameter '{param.Identifier.Text}' still used, kept");
+            }
+        }
+
+        // Property-injected IMapper.
+        foreach (var propDecl in root.DescendantNodes().OfType<PropertyDeclarationSyntax>().ToList())
+        {
+            if (InRemoved(propDecl.SpanStart))
+                continue;
+            var propSym = model.GetDeclaredSymbol(propDecl);
+            if (propSym is null || !api.IsMapperType(propSym.Type))
+                continue;
+            if (OnlyRewrittenUsages(propSym))
+            {
+                addRemoval(tree.FilePath, tree, propDecl.SpanStart, propDecl.Span.End);
+                removed.Add((propDecl.SpanStart, propDecl.Span.End));
+            }
+        }
     }
 
     private static SyntaxNode UsageRoot(SyntaxNode node)
