@@ -28,8 +28,20 @@ public static class MigrationRewriter
     {
         var result = new RewriteResult();
         var projectionKeys = await CollectProjectionKeysAsync(solution, moduleDir);
-        bool NotProjection(string s, string t) => !projectionKeys.Contains((s, t));
         bool PairAccessible(MapPair p) => IsAccessibleForGenerated(p.SourceSymbol) && IsAccessibleForGenerated(p.TargetSymbol);
+        var convKeysAll = new HashSet<(string, string)>(conversions.Where(c => c.Usable && PairAccessible(c.Pair)).Select(c => (c.Pair.SourceType, c.Pair.TargetType)));
+        // A projection pair stays on AutoMapper unless projections are opted in AND the pair is convention-based
+        // (auto, no user conversion): FusionMapper cannot translate user conversions to SQL.
+        bool NotProjection(string s, string t)
+        {
+            if (!projectionKeys.Contains((s, t)))
+                return true;
+            if (!config.MigrateProjections)
+                return false;
+            var pair = modulePairs.FirstOrDefault(p => p.SourceType == s && p.TargetType == t);
+            var isAuto = pair is not null && pair.ManualReason is null;
+            return isAuto && !convKeysAll.Contains((s, t));
+        }
         var usableConversions = conversions.Where(c => c.Usable && NotProjection(c.Pair.SourceType, c.Pair.TargetType) && PairAccessible(c.Pair)).ToList();
         var convKeys = new HashSet<(string, string)>(usableConversions.Select(c => (c.Pair.SourceType, c.Pair.TargetType)));
         var autoPairs = modulePairs.Where(p => (p.ManualReason is null || convKeys.Contains((p.SourceType, p.TargetType))) && NotProjection(p.SourceType, p.TargetType) && PairAccessible(p)).ToList();
@@ -77,8 +89,15 @@ public static class MigrationRewriter
                     }
                     if (IsInExpressionTree(inv, model))
                     {
-                        result.Warnings.Add($"{tree.FilePath}:{line}: mapping inside expression tree (EF projection) left as-is");
-                        continue;
+                        var projResolved = ResolveCallTypes(inv, model);
+                        var projKey = projResolved is null ? ((string, string)?)null : (TypeNames.Of(projResolved.Value.Source), TypeNames.Of(projResolved.Value.Target));
+                        var canProject = config.MigrateProjections && projKey is not null
+                            && autoLookup.ContainsKey(projKey.Value) && !convKeys.Contains(projKey.Value);
+                        if (!canProject)
+                        {
+                            result.Warnings.Add($"{tree.FilePath}:{line}: mapping inside expression tree (EF projection) left as-is");
+                            continue;
+                        }
                     }
                     var replacement = TryBuildReplacement(inv, model, autoLookup, convKeys, convByKey, result, tree.FilePath, line);
                     if (replacement is null)
