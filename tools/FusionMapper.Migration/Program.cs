@@ -145,14 +145,14 @@ internal sealed class MigrateCommand : AsyncCommand<MigrateCommand.Settings>
 
         var scope = Path.GetFullPath(settings.Scope ?? config.Scope ?? Path.GetDirectoryName(solution.FilePath!)!);
         var allPairs = await PairExtractor.ExtractAsync(solution, config);
-        var modulePairs = allPairs.Where(p => p.FilePath.StartsWith(scope.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)).ToList();
+        var modulePairs = allPairs.Where(p => PathUtil.IsUnder(p.FilePath, scope)).ToList();
         AnsiConsole.MarkupLine($"[green]Scope pairs:[/] {modulePairs.Count} (global {allPairs.Count})");
 
         var attributes = Planner.Plan(allPairs, modulePairs);
         var compilations = new Dictionary<string, Compilation>();
         foreach (var project in solution.Projects)
         {
-            if (project.FilePath is null || !project.FilePath.StartsWith(scope.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))
+            if (project.FilePath is null || !PathUtil.IsUnder(project.FilePath, scope))
                 continue;
             var comp = await project.GetCompilationAsync(cancellationToken);
             if (comp is not null)
@@ -184,7 +184,7 @@ internal sealed class MigrateCommand : AsyncCommand<MigrateCommand.Settings>
             projectsNeedingPackage = result.ProjectsNeedingPackage.Distinct(),
             warnings = result.Warnings,
         };
-        var reportPath = Path.Combine(outDir, $"migrate-{Path.GetFileName(scope.TrimEnd('\\'))}.json");
+        var reportPath = Path.Combine(outDir, $"migrate-{Path.GetFileName(PathUtil.TrimEndingSeparator(scope))}.json");
         await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }), cancellationToken);
         AnsiConsole.MarkupLine($"[grey]Report:[/] {reportPath}");
         return 0;
