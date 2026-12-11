@@ -313,8 +313,10 @@ public static class MigrationRewriter
         {
             if (inv.Parent is ExpressionStatementSyntax && convByKey.TryGetValue(key, out var conv))
             {
-                var members = System.Text.RegularExpressions.Regex.Matches(conv.MethodText, @"dest\.(\w+) = ")
-                    .Select(m => m.Groups[1].Value).Distinct().ToList();
+                var members = System.Text.RegularExpressions.Regex.Matches(
+                        conv.MethodText, @"dest\.(?<member>\w+) = ",
+                        System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1))
+                    .Select(m => m.Groups["member"].Value).Distinct().ToList();
                 var srcExprText = args[0].Expression.ToString();
                 var destExprText = args[1].Expression.ToString();
                 var targetTypeName = TypeNames.Of(target);

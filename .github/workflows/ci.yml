@@ -165,6 +165,7 @@ jobs:
         run: |
           dotnet test tests/FusionMapper.Tests/FusionMapper.Tests.csproj -c Release
           dotnet test tests/FusionMapper.SourceGenerator.Tests/FusionMapper.SourceGenerator.Tests.csproj -c Release
+          dotnet test tests/FusionMapper.Migration.Tests/FusionMapper.Migration.Tests.csproj -c Release
 
       - name: Test without interceptors (runtime fallback)
         if: matrix.interceptors == 'false'
@@ -202,6 +203,16 @@ jobs:
 
       - name: Pack testing helpers
         run: dotnet pack src/FusionMapper.Testing/FusionMapper.Testing.csproj -c Release -o ./artifacts/package
+
+      - name: Pack migration tool
+        run: dotnet pack tools/FusionMapper.Migration/FusionMapper.Migration.csproj -c Release -o ./artifacts/package
+
+      # The tool must ship as a dotnet tool (DotnetToolSettings.xml) with its NuGet readme.
+      - name: Verify migration tool package
+        run: |
+          unzip -l ./artifacts/package/FusionMapper.Migration.[0-9]*.nupkg > tool-contents.txt
+          grep -q 'DotnetToolSettings.xml' tool-contents.txt
+          grep -q 'README.NuGet.md' tool-contents.txt
 
       # Листинг снимается в файл: grep -q завершается сразу и при pipefail дал бы SIGPIPE от unzip.
       # Глоб по версии отсекает FusionMapper.Testing.*.nupkg, который тоже лежит в artifacts/package.

@@ -52,6 +52,7 @@ public static class Program
         AnsiConsole.MarkupLine("[yellow]Verifying build...[/]");
         var psi = new System.Diagnostics.ProcessStartInfo("dotnet", $"build \"{solutionPath}\" --nologo -v q")
         {
+            UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };

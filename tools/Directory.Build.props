@@ -1,16 +1,15 @@
 <Project>
 
   <!--
-    Experimental migration tooling. Imports the repository-wide defaults, then relaxes
-    warning-as-error for the tool scope only: this is a fast-moving developer tool on a
-    long-lived branch, not a shipped package. Tighten before merging to main.
+    Migration tooling scope. Imports the repository-wide defaults (TreatWarningsAsErrors,
+    NuGetAudit) — tightened now that the tool ships. The tool itself is packable as a
+    dotnet tool (PackAsTool in its csproj); other projects in this scope stay non-packable.
   -->
-  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <Import Project="../Directory.Build.props" />
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsPublishable>false</IsPublishable>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
 

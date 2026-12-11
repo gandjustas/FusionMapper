@@ -11,7 +11,7 @@
     <PackageId>FusionMapper.Testing</PackageId>
     <AssemblyName>$(PackageId)</AssemblyName>
     <RootNamespace>$(PackageId)</RootNamespace>
-    <VersionPrefix>1.1.3</VersionPrefix>
+    <VersionPrefix>1.2.0</VersionPrefix>
     <Authors>gandjustas</Authors>
     <ProductName>FusionMapper.Testing</ProductName>
     <Copyright>Copyright (c) gandjustas</Copyright>

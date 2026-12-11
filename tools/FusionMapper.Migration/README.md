@@ -6,7 +6,11 @@ assembly the project references**, not by hardcoded names, so it adapts to the v
 in use. No repository-specific knowledge lives in the engine — it is supplied via a
 JSON config (extension plugins) or inferred by analyzing extension bodies.
 
-Experimental tooling on branch `tool/automapper-migration` (not merged to main/release soon).
+Ships as a .NET tool on NuGet ([FusionMapper.Migration](https://www.nuget.org/packages/FusionMapper.Migration)):
+
+```bash
+dotnet tool install -g FusionMapper.Migration
+```
 
 ## Stack
 
@@ -35,7 +39,7 @@ It reports pair counts, detected AutoMapper versions, and a flag histogram, and 
   "generatedNamespace": "FusionMapper.Migration.Generated",
   "generatedClassName": "FusionConversions",
   "conversionFileName": "FusionConversions.g.cs",
-  "fusionMapperPackageVersion": "1.1.2",
+  "fusionMapperPackageVersion": "1.2.0",
   "suppressUnmappedWarnings": true,
   "extensions": [                         // repo-specific AutoMapper extension methods
     { "method": "ForAllOtherMembers", "effect": "Whitelist" },

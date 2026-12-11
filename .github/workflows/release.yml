@@ -51,6 +51,9 @@ jobs:
       - name: Test without interceptors (runtime fallback)
         run: dotnet test tests/FusionMapper.Tests/FusionMapper.Tests.csproj -c Release -p:EnableFusionMapperInterceptor=false
 
+      - name: Test migration tool
+        run: dotnet test tests/FusionMapper.Migration.Tests/FusionMapper.Migration.Tests.csproj -c Release
+
       - name: Install AOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
 
@@ -64,6 +67,7 @@ jobs:
         run: |
           dotnet pack src/FusionMapper/FusionMapper.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
           dotnet pack src/FusionMapper.Testing/FusionMapper.Testing.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
+          dotnet pack tools/FusionMapper.Migration/FusionMapper.Migration.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
 
       # Get a short-lived NuGet API key
       - name: NuGet login (OIDC → temp API key)

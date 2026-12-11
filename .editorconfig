@@ -50,3 +50,19 @@ dotnet_diagnostic.MA0016.severity = none
 [samples/**.cs]
 dotnet_diagnostic.MA0048.severity = none
 dotnet_diagnostic.MA0016.severity = none
+
+# The migration tool groups model types per file, uses concrete collections in its JSON
+# config models, and is a console app (no SynchronizationContext) doing ordinal string ops.
+[tools/**.cs]
+dotnet_diagnostic.MA0048.severity = none
+dotnet_diagnostic.MA0016.severity = none
+dotnet_diagnostic.MA0004.severity = none
+dotnet_diagnostic.MA0002.severity = none
+
+# Migration-tool tests drive synthetic projects and external dotnet processes; the async
+# and process-start style rules are noise in that harness code.
+[tests/FusionMapper.Migration.Tests/**.cs]
+dotnet_diagnostic.MA0004.severity = none
+dotnet_diagnostic.MA0163.severity = none
+dotnet_diagnostic.MA0074.severity = none
+dotnet_diagnostic.MA0011.severity = none

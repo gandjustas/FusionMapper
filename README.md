@@ -170,6 +170,19 @@ In runtime-fallback mode, `<FusionMapperValidateAtStartup>true</FusionMapperVali
 compiles every pair the generator could not produce at startup and fails with one aggregated error
 instead of on the first call in production.
 
+## Migrating from AutoMapper
+
+[FusionMapper.Migration](https://www.nuget.org/packages/FusionMapper.Migration) is a .NET tool that migrates AutoMapper 13+ codebases: it resolves the fluent API by symbol (version-independent), extracts mapping pairs, generates `[FusionMapperConversion]` methods and rewrites call sites — dry-run unified diff by default, optional build verification, opt-in EF projection migration:
+
+```bash
+dotnet tool install -g FusionMapper.Migration
+fusion-migrate analyze MySolution.slnx
+fusion-migrate migrate --diff            # dry-run
+fusion-migrate migrate --apply --verify
+```
+
+See the [tool documentation](https://github.com/gandjustas/FusionMapper/blob/main/tools/FusionMapper.Migration/README.md).
+
 ## Examples
 
 [CleanArchitecture](https://github.com/gandjustas/FusionMapper/tree/main/examples/CleanArchitecture) — AutoMapper 16 → FusionMapper migration of Jason Taylor's Clean Architecture template: DI registration and 3 profiles deleted, EF `ProjectTo` → `Project().To<>()`.

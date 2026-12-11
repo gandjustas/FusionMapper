@@ -49,6 +49,10 @@ dotnet_diagnostic.Proj1300.severity = none
 # Meziantou, Roslynator).
 dotnet_diagnostic.Proj1003.severity = none
 
+# The tools scope chains the root Directory.Build.props via a static Import; registering
+# it as an AdditionalFile (Proj0006) adds no analysis value here.
+dotnet_diagnostic.Proj0006.severity = none
+
 # The repository intentionally keeps the default NuGet configuration and an unpinned SDK
 # (global.json only configures the test runner).
 dotnet_diagnostic.Proj0300.severity = none

@@ -9,16 +9,17 @@
     <IsPackable>false</IsPackable>
     <IsPublishable>false</IsPublishable>
     <IsTestProject>true</IsTestProject>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="TUnit" Version="1.90.2" />
+    <!-- Transitive override: TUnit pulls System.Text.Json 10.0.10 (NU1903 under NuGetAudit).
+         Pin the patched servicing version, as in the other test projects. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" NoWarn="NU1510" />
+    <PackageReference Include="TUnit" Version="1.91.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\tools\FusionMapper.Migration\FusionMapper.Migration.csproj" />
+    <ProjectReference Include="../../tools/FusionMapper.Migration/FusionMapper.Migration.csproj" />
   </ItemGroup>
 
 </Project>
