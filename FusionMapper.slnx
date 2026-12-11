@@ -6,6 +6,7 @@
   <Folder Name="/src/">
     <Project Path="src/FusionMapper.CodeFixes/FusionMapper.CodeFixes.csproj" />
     <Project Path="src/FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj" />
+    <Project Path="src/FusionMapper.Testing/FusionMapper.Testing.csproj" />
     <Project Path="src/FusionMapper/FusionMapper.csproj" />
   </Folder>
   <Folder Name="/tests/">

@@ -30,6 +30,85 @@ public class GeneratorTest
         await IsGeneratorCachingStages(generator, compilation, new OptionsProvider(), trackingNames).ConfigureAwait(false);
     }
 
+    [Test]
+    public async Task ConversionMethods_Step_Is_Cached_On_Trivial_Edit()
+    {
+        // Равенство Roslyn Location привязано к экземпляру SyntaxTree: без value-equatable
+        // DTO даже комментарий внутри conversion-метода делает шаг Modified. Is_Caching
+        // (Clone) этого не видит — Clone переиспользует экземпляры деревьев.
+        var source = """
+            using FusionMapper;
+
+            public class Conversions
+            {
+                [FusionMapperConversion]
+                public static long Map(decimal value) => (long)value;
+            }
+            """;
+
+        var compilation = CreateCompilation([source]);
+        var generator = new FusionMapperInterceptorGenerator();
+
+        var opts = new GeneratorDriverOptions(
+            disabledOutputs: IncrementalGeneratorOutputKind.None,
+            trackIncrementalGeneratorSteps: true);
+
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [generator.AsSourceGenerator()],
+            optionsProvider: new OptionsProvider(),
+            driverOptions: opts);
+
+        driver = driver.RunGenerators(compilation);
+
+        var edited = source.Replace("=> (long)value;", "=> (long)value; // trivial edit", StringComparison.Ordinal);
+        var editedCompilation = compilation.ReplaceSyntaxTree(
+            compilation.SyntaxTrees.First(),
+            CSharpSyntaxTree.ParseText(edited, CSharpParseOptions.Default.WithPreprocessorSymbols("FUSION_MAPPER_SOURCE_GENERATOR")));
+
+        var steps = driver.RunGenerators(editedCompilation).GetRunResult()
+            .Results[0].TrackedSteps[TrackingNames.ConversionMethods];
+
+        await Assert.That(steps.SelectMany(s => s.Outputs))
+            .All(o => o.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged);
+    }
+
+    [Test]
+    public async Task GeneratorDiagnostic_Is_Value_Equatable_Across_Tree_Instances()
+    {
+        // Roslyn Location равенство привязано к экземпляру SyntaxTree: без value-equatable DTO
+        // диагностика, порождённая повторно при правке файла, не равна прежней → incremental-шаги
+        // (RawCandidates и downstream) перезапускаются и пере-эмитят FMAP005/001/011 на каждый чих.
+        // Is_Caching (Clone) этого не видит — Clone переиспользует деревья.
+        const string source = """
+            using FusionMapper;
+
+            public record Src(int Id);
+            public record Tgt { public int Id { get; init; } public string Extra { get; init; } = ""; }
+
+            public static class TestClass
+            {
+                public static Tgt Map(Src s) => s.Map().To<Tgt>();
+            }
+            """;
+
+        var descriptor = FusionMapperInterceptorGenerator.UnmappedTargetMembersRule;
+
+        static GeneratorDiagnostic FromTree(string text, DiagnosticDescriptor descriptor)
+        {
+            var tree = CSharpSyntaxTree.ParseText(text);
+            var invocation = tree.GetRoot().DescendantNodes()
+                .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.InvocationExpressionSyntax>().First();
+            return new GeneratorDiagnostic(descriptor, invocation.GetLocation(), "Tgt", "Extra");
+        }
+
+        // Один и тот же текст, два независимых экземпляра SyntaxTree (как при перепарсе файла).
+        var first = FromTree(source, descriptor);
+        var second = FromTree(source, descriptor);
+
+        await Assert.That(first).IsEqualTo(second);
+        await Assert.That(first.GetHashCode()).IsEqualTo(second.GetHashCode());
+    }
+
     private static async Task IsGeneratorCachingStages(IIncrementalGenerator generator, CSharpCompilation compilation, AnalyzerConfigOptionsProvider optionsProvider, params IEnumerable<string> trackingNames)
     {
         // ⚠ Tell the driver to track all the incremental generator outputs
@@ -77,6 +156,9 @@ public class GeneratorTest
 
         // System.Text.Json is not loaded into the test process, so reference it explicitly.
         references.Add(MetadataReference.CreateFromFile(typeof(System.Text.Json.JsonElement).Assembly.Location));
+
+        // The embedded allocation/coverage tests use FusionMapper.Testing; force-load it too.
+        references.Add(MetadataReference.CreateFromFile(typeof(global::FusionMapper.Testing.AllocationGate).Assembly.Location));
         var usings = new[] {
                 "global using System;",
                 "global using System.Collections.Generic;",
@@ -159,7 +241,6 @@ public class GeneratorTest
         }
 
         // Reflection is intentional: the test inspects the generator's output object graph.
-#pragma warning disable S3011
         async Task Visit(object? node)
         {
             // If we've already seen this object, or it's null, stop.
@@ -210,7 +291,6 @@ public class GeneratorTest
                 await Visit(fieldValue).ConfigureAwait(false);
             }
         }
-#pragma warning restore S3011
     }
 
 }

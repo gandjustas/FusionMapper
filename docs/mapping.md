@@ -153,6 +153,36 @@ source.Map().To(existingDto);
 Settable members are assigned; nested objects, collections and dictionaries are mutated in place.
 `init`-only members are left untouched. Returns the same target instance.
 
+## Startup validation (runtime fallback)
+
+In runtime-fallback mode (.NET 8 or `EnableFusionMapperInterceptor=false`) pairs the generator could
+not produce are compiled by the runtime builder **on first call** — a bad pair fails in production,
+not at startup. Opt-in eager validation moves that failure to module initialization:
+
+```xml
+<PropertyGroup>
+  <FusionMapperValidateAtStartup>true</FusionMapperValidateAtStartup>
+</PropertyGroup>
+```
+
+The generator emits a `ModuleInitializer` that forces compilation of every discovered pair it could
+not generate and throws a single `AggregateException` listing all failures (with the pair and call
+kind in each inner message). Pairs with generated mappers are already compiled and are not re-checked.
+The option has no effect when interceptors are active — there, failed pairs are compile-time errors.
+
+Limitation: the runtime builder embeds some failures as throw-expressions inside the compiled
+delegate (e.g. mapping into an instance with no writable members); those still surface on invocation,
+not at startup.
+
+The same compilation can be forced manually — useful for warm-up in tests or benchmarks:
+
+```csharp
+FusionMapper<Order, OrderDto>.EnsureMapCompiled();      // creation delegate
+FusionMapper<Order, OrderDto>.EnsureAssignerCompiled(); // existing-instance delegate
+FusionMapper<Order, OrderDto>.EnsureTryMapCompiled();   // path-aware TryMap delegate
+FusionMapper<Order, OrderDto>.EnsureProjectorCompiled();// projection expression
+```
+
 ## Not supported (by design)
 
 Fluent runtime configuration (profiles, `CreateMap`), cyclic/recursive graphs without a user-defined

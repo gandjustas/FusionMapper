@@ -19,13 +19,17 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
     public const string FusionSourceType = "FusionSource";
     public const string FusionTrySourceType = "FusionTrySource";
     public const string FusionProjectionType = "FusionProjection";
+
+    private const string HelpLinkBase = "https://github.com/gandjustas/FusionMapper/blob/main/docs/diagnostics.md#";
+
     public static readonly DiagnosticDescriptor IncompatibleMappingRule = new(
         id: "FMAP001",
         title: "Cannot generate mapping",
         messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap001");
 
     public static readonly DiagnosticDescriptor UnsupportedInExpressionTree = new(
         id: "FMAP002",
@@ -33,7 +37,8 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         messageFormat: "Unsupported {0} inside expression tree",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap002");
 
     public static readonly DiagnosticDescriptor AnonymousSourceRule = new(
         id: "FMAP003",
@@ -41,7 +46,8 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         messageFormat: "Cannot generate an mapper because the source type is anonymous",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap003");
 
     private static readonly DiagnosticDescriptor AccessorFieldNotResolvedRule = new(
         id: "FMAP004",
@@ -49,7 +55,8 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         messageFormat: "Cannot resolve backing field for '{0}'. Using fallback field name '{1}'.",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap004");
 
     public static readonly DiagnosticDescriptor UnmappedTargetMembersRule = new(
         id: "FMAP005",
@@ -60,7 +67,8 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
             "or set <FusionMapperSuppressUnmappedWarnings>true</FusionMapperSuppressUnmappedWarnings> to suppress.",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Warning,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap005");
 
     public static readonly DiagnosticDescriptor NoMatchingMembersRule = new(
         id: "FMAP006",
@@ -68,7 +76,8 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap006");
 
     public static readonly DiagnosticDescriptor RecursiveMappingRule = new(
         id: "FMAP007",
@@ -76,7 +85,8 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap007");
 
     public static readonly DiagnosticDescriptor UnsupportedCollectionRule = new(
         id: "FMAP008",
@@ -84,7 +94,8 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap008");
 
     public static readonly DiagnosticDescriptor NoSuitableConstructorRule = new(
         id: "FMAP009",
@@ -92,7 +103,8 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap009");
 
     public static readonly DiagnosticDescriptor UnsupportedExistingTargetRule = new(
         id: "FMAP010",
@@ -100,7 +112,8 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap010");
 
     public static readonly DiagnosticDescriptor UnresolvedExplicitSourcePathRule = new(
         id: "FMAP011",
@@ -108,7 +121,26 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         messageFormat: "Cannot generate mapping from '{0}' to '{1}': {2}",
         category: "FusionMapper",
         defaultSeverity: DiagnosticSeverity.Error,
-        isEnabledByDefault: true);
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap011");
+
+    public static readonly DiagnosticDescriptor InvalidConversionSignatureRule = new(
+        id: "FMAP012",
+        title: "Conversion method is ignored",
+        messageFormat: "Conversion method '{0}' is ignored: {1}",
+        category: "FusionMapper",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap012");
+
+    public static readonly DiagnosticDescriptor DuplicateConversionRule = new(
+        id: "FMAP013",
+        title: "Duplicate user-defined conversions",
+        messageFormat: "Duplicate [FusionMapperConversion] for '{0}' -> '{1}': '{2}' is used (lexicographically first full name)",
+        category: "FusionMapper",
+        defaultSeverity: DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        helpLinkUri: HelpLinkBase + "fmap013");
 
     private const int MaxListedUnmappedMembers = 10;
 
@@ -171,9 +203,18 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                 && value.Equals("true", StringComparison.OrdinalIgnoreCase))
             .WithTrackingName(TrackingNames.UnmappedWarningsSuppressed);
 
-        context.RegisterImplementationSourceOutput(anonymousLocations.Combine(interceptionEnabled).Combine(unmappedWarningsSuppressed), static (spc, input) =>
+        var unmappedTreatedAsError = context.AnalyzerConfigOptionsProvider
+            .Select(static (options, _) =>
+                options.GlobalOptions.TryGetValue("build_property.FusionMapperTreatUnmappedAsError", out var value)
+                && value.Equals("true", StringComparison.OrdinalIgnoreCase))
+            .WithTrackingName(TrackingNames.UnmappedTreatedAsError);
+
+        context.RegisterImplementationSourceOutput(
+            anonymousLocations.Combine(interceptionEnabled).Combine(unmappedWarningsSuppressed).Combine(unmappedTreatedAsError)
+                .Combine(context.CompilationProvider),
+            static (spc, input) =>
         {
-            var ((diagnostic, interceptorsActive), suppressed) = input;
+            var ((((diagnostic, interceptorsActive), suppressed), treatUnmappedAsError), compilation) = input;
 
             if (suppressed && diagnostic.Descriptor.Id == UnmappedTargetMembersRuleId)
             {
@@ -187,6 +228,12 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                     "FMAP006" or "FMAP007" or "FMAP008" or "FMAP009" or "FMAP010" or "FMAP011")
                     ? default(DiagnosticSeverity?)
                     : DiagnosticSeverity.Warning;
+
+            // Strict mode: FMAP005 валит сборку. Suppression имеет приоритет (ранний return выше).
+            if (treatUnmappedAsError && diagnostic.Descriptor.Id == UnmappedTargetMembersRuleId)
+            {
+                effectiveSeverity = DiagnosticSeverity.Error;
+            }
 
             var messageArgs = diagnostic.MessageArgs.AsImmutableArray().OfType<object>().ToArray();
 
@@ -204,9 +251,9 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
             }
 
             var reported = effectiveSeverity is { } severity
-                ? Diagnostic.Create(diagnostic.Descriptor, diagnostic.Location, severity,
+                ? Diagnostic.Create(diagnostic.Descriptor, diagnostic.Location?.ToLocation(compilation), severity,
                     additionalLocations: null, properties: properties, messageArgs)
-                : Diagnostic.Create(diagnostic.Descriptor, diagnostic.Location,
+                : Diagnostic.Create(diagnostic.Descriptor, diagnostic.Location?.ToLocation(compilation),
                     additionalLocations: null, properties: properties, messageArgs);
 
             spc.ReportDiagnostic(reported);
@@ -218,9 +265,21 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                 && value.Equals("true", StringComparison.OrdinalIgnoreCase))
             .WithTrackingName(TrackingNames.EmitMappingReport);
 
+        var mappingReportFormat = context.AnalyzerConfigOptionsProvider
+            .Select(static (options, _) =>
+                options.GlobalOptions.TryGetValue("build_property.FusionMapperMappingReportFormat", out var value)
+                    ? value.ToLowerInvariant() switch
+                    {
+                        "json" => MappingReportFormat.Json,
+                        "markdown" => MappingReportFormat.Markdown,
+                        _ => MappingReportFormat.Comment
+                    }
+                    : MappingReportFormat.Comment)
+            .WithTrackingName(TrackingNames.MappingReportFormat);
+
         var mapped = candidates
             .Where(static c => c.Source is { IsAnonymous: false } && c.Target is { IsAnonymous: false } && c.MappingCode.HasValue)
-            .Select(static (c, _) => new Mapped(c.Kind, c.Source!, c.Target!, c.MappingCode!.Value))
+            .Select(static (c, _) => new Mapped(c.Kind, c.Source!, c.Target!, c.MappingCode!.Value, c.Members))
             .Collect()
             .WithTrackingName(TrackingNames.Mapped);
 
@@ -235,18 +294,17 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
 
         });
 
-        // Opt-in манифест для CI-аудита: какие пары сгенерированы и какие члены остались unmapped.
-        // Комментарий-only файл — без API surface и без runtime-стоимости.
+        // Opt-in манифест для CI-аудита: какие пары сгенерированы, per-member таблица
+        // и какие члены остались unmapped. Формат: comment (default), json, markdown.
         context.RegisterImplementationSourceOutput(
-            mapped.Combine(anonymousLocations.Collect()).Combine(emitMappingReport),
+            mapped.Combine(anonymousLocations.Collect()).Combine(emitMappingReport).Combine(mappingReportFormat),
             static (spc, input) =>
             {
-                var ((pairs, diagnostics), enabled) = input;
+                var (((pairs, diagnostics), enabled), format) = input;
                 if (!enabled || pairs.Length == 0) return;
 
-                spc.AddSource(
-                    "FusionMapper.MappingReport.g.cs",
-                    SourceText.From(SourceEmitter.EmitMappingReport(pairs, diagnostics), Encoding.UTF8));
+                var (hintName, text) = SourceEmitter.EmitMappingReport(pairs, diagnostics, format);
+                spc.AddSource(hintName, SourceText.From(text, Encoding.UTF8));
             });
 
         var initialized = candidates
@@ -316,6 +374,136 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
             var interceptorStore = SourceEmitter.EmitInterceptors(candidates, fields);
             spc.AddSource("FusionMapper.Interceptors.g.cs", SourceText.From(interceptorStore, Encoding.UTF8));
         });
+
+        // Opt-in eager-валидация runtime-fallback пар на старте: вместо падения на первом
+        // вызове в рантайме ModuleInitializer собирает все несгенерированные пары сразу
+        // и агрегирует ошибки. Имеет смысл только когда интерцепторы выключены (иначе
+        // несгенерированные пары — ошибки сборки).
+        var validateAtStartup = context.AnalyzerConfigOptionsProvider
+            .Select(static (options, _) =>
+                options.GlobalOptions.TryGetValue("build_property.FusionMapperValidateAtStartup", out var value)
+                && value.Equals("true", StringComparison.OrdinalIgnoreCase))
+            .WithTrackingName(TrackingNames.ValidateAtStartup);
+
+        var failedPairs = candidates
+            .Where(static c => c.Failed is not null)
+            .Select(static (c, _) => c.Failed!.Value)
+            .Collect()
+            .WithTrackingName(TrackingNames.FailedPairs);
+
+        context.RegisterImplementationSourceOutput(
+            failedPairs.Combine(validateAtStartup).Combine(interceptionEnabled).Combine(csharpSufficient),
+            static (spc, input) =>
+            {
+                var (((pairs, enabled), interceptorsActive), csharpSufficient) = input;
+                if (!enabled || interceptorsActive || !csharpSufficient || pairs.Length == 0) return;
+
+                var source = SourceEmitter.EmitStartupValidation([.. pairs.Distinct()]);
+                spc.AddSource("FusionMapper.Validation.g.cs", SourceText.From(source, Encoding.UTF8));
+            });
+
+        // FMAP012/FMAP013: валидность [FusionMapperConversion]-методов проверяется независимо
+        // от call sites — пользователь получает feedback, даже если пара нигде не маппится.
+        var conversionMethods = context.SyntaxProvider
+            .CreateSyntaxProvider(
+                static (node, _) => node is MethodDeclarationSyntax { AttributeLists.Count: > 0 },
+                static (ctx, ct) => TransformConversion(ctx, ct))
+            .Where(static c => c is not null)
+            .Select(static (c, _) => c!.Value)
+            .WithTrackingName(TrackingNames.ConversionMethods);
+
+        context.RegisterImplementationSourceOutput(
+            conversionMethods.Collect().Combine(context.CompilationProvider),
+            static (spc, input) => ReportConversionDiagnostics(spc, input.Item1, input.Item2));
+    }
+
+    private static void ReportConversionDiagnostics(
+        SourceProductionContext spc,
+        ImmutableArray<ConversionMethod> methods,
+        Compilation compilation)
+    {
+        foreach (var method in methods)
+        {
+            if (method.InvalidReason is { } reason)
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    InvalidConversionSignatureRule, method.Location?.ToLocation(compilation), method.MethodFullName, reason));
+            }
+        }
+
+        foreach (var group in methods
+            .Where(static m => m.InvalidReason is null)
+            .GroupBy(static m => (m.SourceType, m.TargetType)))
+        {
+            // Части partial-метода — один метод: GetDeclaredSymbol возвращает один символ
+            // для обеих частей, и без дедупа метод считался бы дубликатом самого себя.
+            var duplicates = group
+                .GroupBy(static m => m.MethodFullName, StringComparer.Ordinal)
+                .Select(static g => g.First())
+                .ToArray();
+            if (duplicates.Length < 2)
+            {
+                continue;
+            }
+
+            // Победитель определяется так же, как в ScanUserConversions:
+            // лексикографически первое полное имя (ordinal).
+            var winner = duplicates.OrderBy(static m => m.MethodFullName, StringComparer.Ordinal).First();
+
+            foreach (var method in duplicates)
+            {
+                spc.ReportDiagnostic(Diagnostic.Create(
+                    DuplicateConversionRule, method.Location?.ToLocation(compilation),
+                    group.Key.SourceType, group.Key.TargetType, winner.MethodFullName));
+            }
+        }
+    }
+
+    private static bool CanBuildMapping(MappingBuilder builder, ITypeSymbol source, ITypeSymbol target)
+    {
+        try
+        {
+            builder.Build(source, target);
+            return true;
+        }
+        catch (MappingGenerationException)
+        {
+            return false;
+        }
+    }
+
+    private static ConversionMethod? TransformConversion(GeneratorSyntaxContext ctx, CancellationToken ct)
+    {
+        if (ctx.Node is not MethodDeclarationSyntax declaration)
+        {
+            return null;
+        }
+
+        if (ctx.SemanticModel.GetDeclaredSymbol(declaration, ct) is not IMethodSymbol method)
+        {
+            return null;
+        }
+
+        if (!method.GetAttributes().Any(static a =>
+                a.AttributeClass?.ToDisplayString() == "FusionMapper.FusionMapperConversionAttribute"))
+        {
+            return null;
+        }
+
+        var location = EquatableLocation.FromLocation(declaration.Identifier.GetLocation());
+        var fullName = MappingBuilder.GetMethodFullName(method);
+
+        if (ConversionSignature.Validate(method) is { } reason)
+        {
+            return new ConversionMethod(fullName, "", "", reason, location);
+        }
+
+        return new ConversionMethod(
+            fullName,
+            method.Parameters[0].Type.ToDisplayString(CodeFixDisplayFormat.Type),
+            method.ReturnType.ToDisplayString(CodeFixDisplayFormat.Type),
+            null,
+            location);
     }
 
     private static bool IsCandidate(SyntaxNode node, CancellationToken ct) =>
@@ -432,7 +620,9 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
             return new RawCandidate(
                 kind, isInsideExpresionTree,
                 null, null, null, null,
-                ImmutableArray.Create(new GeneratorDiagnostic(AnonymousSourceRule, location))
+                ImmutableArray.Create(new GeneratorDiagnostic(AnonymousSourceRule, location)),
+                ImmutableArray<MappedMember>.Empty,
+                null
             );
         }
 
@@ -464,6 +654,7 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
         var builder = cache.GetValue(ctx.SemanticModel.Compilation, key => new MappingBuilder(key));
         Mapping? mapping = null;
         EquatableArray<string>? code = null;
+        FailedPair? failed = null;
         try
         {
             mapping = builder.Build(sourceType, targetType);
@@ -483,21 +674,41 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                 sourceType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
                 targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
                 ex.Message).WithProperties([.. properties]));
+
+            failed = new FailedPair(kind, TypeModel.Create(sourceType), TypeModel.Create(targetType));
         }
 
         if (mapping is ObjectMapping { UnmappedMemberNames.Length: > 0 } objectMapping)
         {
             // Подсказываем ближайшего source-кандидата: чаще всего это опечатка или другой регистр,
             // и тогда [FusionMapperProperty] решает проблему без переименования.
-            var sourceNames = builder.GetReadableMemberNames(sourceType);
-            var described = objectMapping.UnmappedMemberNames.Select(name =>
+            var sourceMembers = builder.GetReadableMembersWithType(sourceType);
+            var sourceNames = sourceMembers.Select(static m => m.Name).ToArray();
+            var targetNamedType = targetType as INamedTypeSymbol;
+
+            var described = new List<string>();
+            var suggestions = new List<string>();
+            foreach (var name in objectMapping.UnmappedMemberNames)
             {
                 var closest = MemberNameSimilarity.RankClosest(name, sourceNames, 1).FirstOrDefault();
-                return closest is { Length: > 0 } &&
-                    MemberNameSimilarity.Distance(name, closest) <= Math.Max(2, name.Length / 3)
-                    ? $"{name} (closest: {closest})"
-                    : name;
-            });
+                if (closest is not { Length: > 0 } ||
+                    MemberNameSimilarity.Distance(name, closest) > Math.Max(2, name.Length / 3))
+                {
+                    described.Add(name);
+                    continue;
+                }
+
+                described.Add($"{name} (closest: {closest})");
+
+                // Фикс не должен превращать FMAP005 в FMAP001: подсказка попадает в свойства
+                // только если тип кандидата действительно маппится в тип члена.
+                if (targetNamedType is not null &&
+                    builder.GetTargetMemberType(targetNamedType, name) is { } targetMemberType &&
+                    CanBuildMapping(builder, sourceMembers.First(m => m.Name == closest).Type, targetMemberType))
+                {
+                    suggestions.Add($"{name}:{closest}");
+                }
+            }
 
             // Сообщение ограничиваем: на большом DTO список иначе нечитаем. В свойствах остаётся
             // полный перечень, поэтому фикс покрывает все члены, а не только показанные.
@@ -506,14 +717,23 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
                 ? string.Join(", ", shown) + $", … and {objectMapping.UnmappedMemberNames.Length - MaxListedUnmappedMembers} more"
                 : string.Join(", ", shown);
 
+            var properties = new List<DiagnosticProperty>
+            {
+                new(DiagnosticProperties.TargetType, targetType.ToDisplayString(CodeFixDisplayFormat.Type)),
+                new(DiagnosticProperties.UnmappedMembers, string.Join(",", objectMapping.UnmappedMemberNames))
+            };
+
+            if (suggestions.Count > 0)
+            {
+                properties.Add(new(DiagnosticProperties.UnmappedMemberSuggestions, string.Join(",", suggestions)));
+            }
+
             diagnostics.Add(new GeneratorDiagnostic(
                 UnmappedTargetMembersRule,
                 location,
                 targetType.ToDisplayString(SymbolDisplayFormat.CSharpShortErrorMessageFormat),
                 listed)
-                .WithProperties(
-                    new(DiagnosticProperties.TargetType, targetType.ToDisplayString(CodeFixDisplayFormat.Type)),
-                    new(DiagnosticProperties.UnmappedMembers, string.Join(",", objectMapping.UnmappedMemberNames))));
+                .WithProperties([.. properties]));
         }
 
         var interceptLocation = isInsideExpresionTree
@@ -523,10 +743,71 @@ public sealed class FusionMapperInterceptorGenerator : IIncrementalGenerator
             kind, isInsideExpresionTree,
             mapping?.SourceType, mapping?.TargetType,
             interceptLocation,
-            code, diagnostics.ToImmutableArray()
+            code, diagnostics.ToImmutableArray(),
+            DescribeMembers(kind, mapping),
+            failed
             );
 
     }
+
+    // Per-member таблица для mapping report. SourceTo/TryMap/проекция описываются creation-семантикой
+    // (аргументы конструктора + creation-члены); SourceToExisting — mutation-семантикой assigner'а:
+    // Members с MutationKind != Skip, без аргументов конструктора (они не выполняются).
+    private static EquatableArray<MappedMember> DescribeMembers(CallKind kind, Mapping? mapping)
+    {
+        if (mapping is not ObjectMapping objectMapping)
+        {
+            return ImmutableArray<MappedMember>.Empty;
+        }
+
+        var members = new List<MappedMember>();
+
+        if (kind == CallKind.SourceToExisting)
+        {
+            foreach (var binding in objectMapping.Members)
+            {
+                if (binding.MutationKind == MemberMutationKind.Skip)
+                {
+                    continue;
+                }
+
+                members.Add(new MappedMember(
+                    binding.TargetMemberName, FormatPath(binding.Source), DescribeVia(binding.Value)));
+            }
+
+            return members.ToImmutableArray();
+        }
+
+        foreach (var argument in objectMapping.Constructor.Arguments)
+        {
+            if (argument is { IsMapped: true, Source: { } source })
+            {
+                members.Add(new MappedMember(
+                    $".ctor({argument.ParameterName})", FormatPath(source), DescribeVia(argument.Value)));
+            }
+        }
+
+        foreach (var binding in objectMapping.CreationMembers)
+        {
+            members.Add(new MappedMember(
+                binding.TargetMemberName, FormatPath(binding.Source), DescribeVia(binding.Value)));
+        }
+
+        return members.ToImmutableArray();
+    }
+
+    private static string FormatPath(SourcePath path) =>
+        string.Join(".", path.Segments.Select(static segment => segment.MemberName));
+
+    private static string? DescribeVia(Mapping? mapping) => mapping switch
+    {
+        UserConversionMapping conversion => conversion.MethodFullName,
+        CollectionMapping => "collection",
+        DictionaryMapping => "dictionary",
+        AggregateMapping aggregate => aggregate.Kind.ToString(),
+        AssignMapping { Kind: not AssignmentKind.SameType } assign => assign.Kind.ToString(),
+        _ => null
+    };
 
     private static bool IsFusionMapperNamespace(INamespaceSymbol? ns)
     {

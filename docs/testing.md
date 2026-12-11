@@ -35,16 +35,43 @@ await Assert.That(result.Error!.Code).IsEqualTo("mapping.failed");
 
 ## Allocation regression tests
 
-Use `AllocationGate` (linked from `tests/FusionMapper.Tests/AllocationGate.cs`) to pin per-call
-allocations against a hand-written baseline:
+Install [FusionMapper.Testing](https://www.nuget.org/packages/FusionMapper.Testing) and use
+`AllocationGate` to pin per-call allocations against a hand-written baseline:
+
+```bash
+dotnet add package FusionMapper.Testing
+```
 
 ```csharp
+using FusionMapper.Testing;
+
 var mapped = AllocationGate.MeasureBytes(() => source.Map().To<Dto>(), 1000);
 var handWritten = AllocationGate.MeasureBytes(() => new Dto { Name = source.Name }, 1000);
 await Assert.That(mapped).IsEqualTo(handWritten);
 ```
 
 See [performance.md](performance.md) for the CI gates and the AOT smoke.
+
+## Mapping coverage (runtime fallback)
+
+On .NET 9+ with interceptors, unmapped members are compile-time diagnostics (FMAP005). In runtime
+fallback mode (.NET 8 or `EnableFusionMapperInterceptor=false`) pairs the generator could not produce
+are built at runtime — `MappingCoverage` from FusionMapper.Testing is the test-time safety net:
+
+```csharp
+using FusionMapper.Testing;
+
+// Throws MappingCoverageException listing every target member with no matching source member.
+MappingCoverage.AssertAllMembersMapped<Order, OrderDto>();
+
+// Or inspect the list:
+IReadOnlyList<string> unmapped = MappingCoverage.GetUnmappedMembers<Order, OrderDto>();
+```
+
+It mirrors the name conventions (exact, case-insensitive, leading underscores, flattening,
+collection aggregates such as `ItemsCount` / `ItemsValueSum` / `ItemsNameFirstOrDefault`) and
+honors `[FusionMapperIgnore]` / `[FusionMapperProperty]`. It is a name-based approximation: type
+compatibility stays with the compile-time diagnostics and the runtime mapper.
 
 ## Both runtime modes
 

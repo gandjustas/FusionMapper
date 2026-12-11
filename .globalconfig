@@ -44,6 +44,11 @@ dotnet_diagnostic.Proj0052.severity = none
 # They are libraries, not executables, and are packed into analyzers/dotnet/cs — not referenced.
 dotnet_diagnostic.Proj1300.severity = none
 
+# SonarAnalyzer.CSharp was removed by explicit decision; Proj1003 mandates it,
+# so its suppression is part of the removal (remaining analyzers: DotNetProjectFile,
+# Meziantou, Roslynator).
+dotnet_diagnostic.Proj1003.severity = none
+
 # The repository intentionally keeps the default NuGet configuration and an unpinned SDK
 # (global.json only configures the test runner).
 dotnet_diagnostic.Proj0300.severity = none

@@ -5,4 +5,106 @@
       <InterceptorsPreviewNamespaces>$(InterceptorsPreviewNamespaces);FusionMapper.SourceGenerator</InterceptorsPreviewNamespaces>
     </PropertyGroup>
   </Target>
+
+  <!-- Opt-in: json/markdown mapping report as a real file next to the build output.
+       The generator emits the payload as a comment-only .g.cs (Roslyn accepts only .cs
+       hint names); FusionMapper_WriteMappingReport unwraps it after build. -->
+  <PropertyGroup Condition="'$(FusionMapperEmitMappingReport)' == 'true' And ('$(FusionMapperMappingReportFormat)' == 'json' Or '$(FusionMapperMappingReportFormat)' == 'markdown')">
+    <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
+  </PropertyGroup>
+
+  <!-- Roslyn не чистит CompilerGeneratedFilesOutputPath между сборками: без этой цели после
+       удаления последнего call site payload прошлой сборки остался бы на диске, и отчёт
+       перечислял бы фантомные пары. Post-build существование payload должно означать свежую эмиссию. -->
+  <Target Name="FusionMapper_CleanStaleMappingReport"
+          BeforeTargets="CoreCompile"
+          Condition="'$(FusionMapperEmitMappingReport)' == 'true' And ('$(FusionMapperMappingReportFormat)' == 'json' Or '$(FusionMapperMappingReportFormat)' == 'markdown') And '$(TargetFramework)' != '' And '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_FusionMapperGeneratedDir>$(CompilerGeneratedFilesOutputPath)</_FusionMapperGeneratedDir>
+      <_FusionMapperGeneratedDir Condition="'$(_FusionMapperGeneratedDir)' == ''">$(IntermediateOutputPath)generated</_FusionMapperGeneratedDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_FusionMapperStaleReportPayload Include="$(_FusionMapperGeneratedDir)/**/FusionMapper.MappingReport.Json.g.cs" />
+      <_FusionMapperStaleReportPayload Include="$(_FusionMapperGeneratedDir)/**/FusionMapper.MappingReport.Markdown.g.cs" />
+    </ItemGroup>
+    <Delete Files="@(_FusionMapperStaleReportPayload)" />
+  </Target>
+
+  <Target Name="FusionMapper_WriteMappingReport"
+          AfterTargets="Build"
+          Condition="'$(FusionMapperEmitMappingReport)' == 'true' And ('$(FusionMapperMappingReportFormat)' == 'json' Or '$(FusionMapperMappingReportFormat)' == 'markdown') And '$(TargetFramework)' != '' And '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_FusionMapperGeneratedDir>$(CompilerGeneratedFilesOutputPath)</_FusionMapperGeneratedDir>
+      <_FusionMapperGeneratedDir Condition="'$(_FusionMapperGeneratedDir)' == ''">$(IntermediateOutputPath)generated</_FusionMapperGeneratedDir>
+      <_FusionMapperReportExtension Condition="'$(FusionMapperMappingReportFormat)' == 'json'">json</_FusionMapperReportExtension>
+      <_FusionMapperReportExtension Condition="'$(FusionMapperMappingReportFormat)' == 'markdown'">md</_FusionMapperReportExtension>
+      <_FusionMapperReportPayloadName Condition="'$(FusionMapperMappingReportFormat)' == 'json'">FusionMapper.MappingReport.Json.g.cs</_FusionMapperReportPayloadName>
+      <_FusionMapperReportPayloadName Condition="'$(FusionMapperMappingReportFormat)' == 'markdown'">FusionMapper.MappingReport.Markdown.g.cs</_FusionMapperReportPayloadName>
+    </PropertyGroup>
+    <ItemGroup>
+      <_FusionMapperReportPayload Include="$(_FusionMapperGeneratedDir)/**/$(_FusionMapperReportPayloadName)" />
+    </ItemGroup>
+    <UnwrapMappingReport
+      PayloadFile="@(_FusionMapperReportPayload)"
+      OutputFile="$(OutputPath)FusionMapper.MappingReport.$(_FusionMapperReportExtension)"
+      Format="$(FusionMapperMappingReportFormat)" />
+  </Target>
+
+  <UsingTask
+    TaskName="UnwrapMappingReport"
+    TaskFactory="RoslynCodeTaskFactory"
+    AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <PayloadFile ParameterType="System.String" />
+      <OutputFile ParameterType="System.String" Required="true" />
+      <Format ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System"/>
+      <Using Namespace="System.IO"/>
+      <Using Namespace="System.Linq"/>
+      <Code Type="Fragment" Language="cs">
+      <![CDATA[
+        // При общем CompilerGeneratedFilesOutputPath glob может дать несколько файлов
+        // (PayloadFile == "a;b") — берём самый свежий, а не молча пишем пустой fallback.
+        string payloadFile = null;
+        var newestWrite = DateTime.MinValue;
+        foreach (var candidate in (PayloadFile ?? string.Empty).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!File.Exists(candidate))
+            {
+                continue;
+            }
+
+            var write = File.GetLastWriteTimeUtc(candidate);
+            if (write >= newestWrite)
+            {
+                newestWrite = write;
+                payloadFile = candidate;
+            }
+        }
+
+        string payload;
+        if (payloadFile != null)
+        {
+            // The first line is the auto-generated header; every payload line carries "// ".
+            payload = string.Join(Environment.NewLine,
+                File.ReadAllLines(payloadFile)
+                    .Skip(1)
+                    .Select(line => line.StartsWith("// ", StringComparison.Ordinal) ? line.Substring(3) : line));
+        }
+        else
+        {
+            // No generated pairs: the generator emits no report file at all.
+            payload = Format == "json"
+                ? "{\n  \"generatedPairs\": [],\n  \"unmapped\": []\n}"
+                : "# FusionMapper mapping report\n\n## Generated pairs: 0";
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(OutputFile)));
+        File.WriteAllText(OutputFile, payload);
+      ]]>
+      </Code>
+    </Task>
+  </UsingTask>
 </Project>

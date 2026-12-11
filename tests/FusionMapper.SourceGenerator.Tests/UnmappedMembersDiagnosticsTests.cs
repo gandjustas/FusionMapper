@@ -186,14 +186,124 @@ public class UnmappedMembersDiagnosticsTests
         await Assert.That(warning!.GetMessage()).Contains("Description");
     }
 
-    private static ImmutableArray<Diagnostic> RunGenerator(string source, bool suppressUnmappedWarnings = false)
+    [Test]
+    public async Task TreatUnmappedAsError_Should_Escalate_FMAP005()
+    {
+        var source = """
+            using FusionMapper;
+
+            public record Source(int Id, string Name);
+
+            public record Target
+            {
+                public int Id { get; init; }
+                public string Description { get; init; } = default!;
+            }
+
+            public static class TestClass
+            {
+                public static Target Map(Source source) => source.Map().To<Target>();
+            }
+            """;
+
+        var diagnostics = RunGenerator(source, treatUnmappedAsError: true);
+
+        var diagnostic = diagnostics.FirstOrDefault(d => d.Id == "FMAP005");
+        await Assert.That(diagnostic).IsNotNull();
+        await Assert.That(diagnostic!.Severity).IsEqualTo(DiagnosticSeverity.Error);
+    }
+
+    [Test]
+    public async Task Suppress_Should_Win_Over_TreatUnmappedAsError()
+    {
+        var source = """
+            using FusionMapper;
+
+            public record Source(int Id, string Name);
+
+            public record Target
+            {
+                public int Id { get; init; }
+                public string Description { get; init; } = default!;
+            }
+
+            public static class TestClass
+            {
+                public static Target Map(Source source) => source.Map().To<Target>();
+            }
+            """;
+
+        var diagnostics = RunGenerator(source, suppressUnmappedWarnings: true, treatUnmappedAsError: true);
+
+        await Assert.That(diagnostics.Any(d => d.Id == "FMAP005")).IsFalse();
+    }
+
+    [Test]
+    public async Task TreatUnmappedAsError_Should_Escalate_FMAP005_In_Fallback_Mode()
+    {
+        // Обещание docs покрывает и runtime-fallback: net8.0 отключает interceptors,
+        // эскалация не должна зависеть от режима.
+        var source = """
+            using FusionMapper;
+
+            public record Source(int Id, string Name);
+
+            public record Target
+            {
+                public int Id { get; init; }
+                public string Description { get; init; } = default!;
+            }
+
+            public static class TestClass
+            {
+                public static Target Map(Source source) => source.Map().To<Target>();
+            }
+            """;
+
+        var diagnostics = RunGenerator(source, treatUnmappedAsError: true, targetFramework: "net8.0");
+
+        var diagnostic = diagnostics.FirstOrDefault(d => d.Id == "FMAP005");
+        await Assert.That(diagnostic).IsNotNull();
+        await Assert.That(diagnostic!.Severity).IsEqualTo(DiagnosticSeverity.Error);
+    }
+
+    [Test]
+    public async Task Suppress_Should_Win_Over_TreatUnmappedAsError_In_Fallback_Mode()
+    {
+        var source = """
+            using FusionMapper;
+
+            public record Source(int Id, string Name);
+
+            public record Target
+            {
+                public int Id { get; init; }
+                public string Description { get; init; } = default!;
+            }
+
+            public static class TestClass
+            {
+                public static Target Map(Source source) => source.Map().To<Target>();
+            }
+            """;
+
+        var diagnostics = RunGenerator(
+            source, suppressUnmappedWarnings: true, treatUnmappedAsError: true, targetFramework: "net8.0");
+
+        await Assert.That(diagnostics.Any(d => d.Id == "FMAP005")).IsFalse();
+    }
+
+    private static ImmutableArray<Diagnostic> RunGenerator(
+        string source, bool suppressUnmappedWarnings = false, bool treatUnmappedAsError = false,
+        string targetFramework = "net10.0")
     {
         var compilation = CreateCompilation(source);
         var generator = new FusionMapperInterceptorGenerator();
 
         var driver = CSharpGeneratorDriver.Create(
             [generator.AsSourceGenerator()],
-            optionsProvider: new OptionsProvider(suppressUnmappedWarnings));
+            optionsProvider: new OptionsProvider(
+                suppressUnmappedWarnings, treatUnmappedAsError: treatUnmappedAsError, targetFramework: targetFramework));
 
         driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out var diagnostics);
 

@@ -894,12 +894,10 @@ public class CoverageGapTests
     }
 
     // Public fields are intentional: these fixtures verify field mapping.
-#pragma warning disable S1104
     public class RequiredFieldTarget
     {
         public required string Name;
     }
-#pragma warning restore S1104
 
     public class TargetFieldSource
     {
@@ -907,12 +905,10 @@ public class CoverageGapTests
     }
 
     // Public fields are intentional: these fixtures verify field mapping.
-#pragma warning disable S1104
     public class TargetFieldTarget
     {
         public string Name = string.Empty;
     }
-#pragma warning restore S1104
 
     public class ReadOnlyFieldInnerSource
     {

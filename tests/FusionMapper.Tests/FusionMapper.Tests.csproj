@@ -26,17 +26,25 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="TUnit" Version="1.90.2" />
+    <!-- Transitive override: TUnit pulls System.Text.Json 10.0.10 (GHSA-jhxf-6qff-p2jg → NU1903
+         under NuGetAudit). Pin the patched servicing version until TUnit bumps its dependency.
+         NU1510: the SDK sees STJ as in-box on net10+; the reference is a deliberate version pin. -->
+    <PackageReference Include="System.Text.Json" Version="10.0.16" NoWarn="NU1510" />
+    <PackageReference Include="TUnit" Version="1.91.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/FusionMapper/FusionMapper.csproj" />
     <ProjectReference Include="../../src/FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/FusionMapper.Testing/FusionMapper.Testing.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
     <CompilerVisibleProperty Include="FusionMapperEmitMappingReport" />
+    <CompilerVisibleProperty Include="FusionMapperMappingReportFormat" />
+    <CompilerVisibleProperty Include="FusionMapperTreatUnmappedAsError" />
+    <CompilerVisibleProperty Include="FusionMapperValidateAtStartup" />
   </ItemGroup>
 
 </Project>

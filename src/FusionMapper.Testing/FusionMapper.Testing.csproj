@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <OutputType>Library</OutputType>
+    <IsPackable>true</IsPackable>
+    <IsPublishable>false</IsPublishable>
+    <PackageId>FusionMapper.Testing</PackageId>
+    <AssemblyName>$(PackageId)</AssemblyName>
+    <RootNamespace>$(PackageId)</RootNamespace>
+    <VersionPrefix>1.1.3</VersionPrefix>
+    <Authors>gandjustas</Authors>
+    <ProductName>FusionMapper.Testing</ProductName>
+    <Copyright>Copyright (c) gandjustas</Copyright>
+    <PackageTags>mapper;mapping;object-mapper;testing;allocations</PackageTags>
+    <PackageProjectUrl>https://github.com/gandjustas/FusionMapper</PackageProjectUrl>
+    <PackageReleaseNotes>https://github.com/gandjustas/FusionMapper/releases</PackageReleaseNotes>
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <PackageReadmeFile>README.NuGet.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/gandjustas/FusionMapper</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Testing helpers for FusionMapper: precise allocation gates and reflection-based mapping coverage checks for the runtime fallback path.</Description>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1605;Nullable</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../FusionMapper/FusionMapper.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.NuGet.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

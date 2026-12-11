@@ -1,3 +1,5 @@
+using FusionMapper.Testing;
+
 namespace FusionMapper.Tests;
 
 // Allocation budgets are regression gates: the generated path must not allocate more

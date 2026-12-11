@@ -38,6 +38,104 @@ jobs:
       - name: Build example (published FusionMapper package)
         run: dotnet build examples/CleanArchitecture -c Release
 
+      # Functional check of the json mapping report target: a scratch project outside the
+      # repo (no Directory.Build.props inheritance) consumes the generator and the shipped
+      # targets; the unwrapped report must land in the build output as real JSON.
+      - name: Mapping report smoke (json target)
+        run: |
+          smoke="$RUNNER_TEMP/report-smoke"
+          mkdir -p "$smoke"
+          cat > "$smoke/ReportSmoke.csproj" <<'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net10.0</TargetFramework>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <FusionMapperEmitMappingReport>true</FusionMapperEmitMappingReport>
+              <FusionMapperMappingReportFormat>json</FusionMapperMappingReportFormat>
+            </PropertyGroup>
+            <ItemGroup>
+              <ProjectReference Include="@WORKSPACE@/src/FusionMapper/FusionMapper.csproj" />
+              <ProjectReference Include="@WORKSPACE@/src/FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+            </ItemGroup>
+            <ItemGroup>
+              <CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
+              <CompilerVisibleProperty Include="FusionMapperEmitMappingReport" />
+              <CompilerVisibleProperty Include="FusionMapperMappingReportFormat" />
+            </ItemGroup>
+            <Import Project="@WORKSPACE@/src/FusionMapper/FusionMapper.targets" />
+          </Project>
+          EOF
+          sed -i "s|@WORKSPACE@|$GITHUB_WORKSPACE|g" "$smoke/ReportSmoke.csproj"
+          cat > "$smoke/Program.cs" <<'EOF'
+          using FusionMapper;
+          var dto = new Src { Name = "x" }.Map().To<Tgt>();
+          System.Console.WriteLine(dto.Name);
+          public class Src { public string Name { get; set; } = ""; }
+          public class Tgt { public string Name { get; set; } = ""; }
+          EOF
+          dotnet build "$smoke/ReportSmoke.csproj" -c Release
+          report="$smoke/bin/Release/net10.0/FusionMapper.MappingReport.json"
+          test -f "$report"
+          grep -q '"source": "global::Src"' "$report"
+          # Отчёт обязан быть валидным JSON: повреждённый unwrap проходил test -f + grep.
+          jq -e '.generatedPairs | length == 1' "$report"
+          # Stale-payload регрессия: убираем единственный call site и пересобираем без очистки
+          # obj — Roslyn не чистит generated dir, отчёт не должен перечислять фантомные пары.
+          # Заодно это no-pairs ветка задачи: stub обязан существовать и парситься.
+          cat > "$smoke/Program.cs" <<'EOF'
+          System.Console.WriteLine("no mapping call sites");
+          EOF
+          dotnet build "$smoke/ReportSmoke.csproj" -c Release
+          jq -e '.generatedPairs | length == 0' "$report"
+
+      # markdown-формат и no-pairs stub: остальные ветки unwrap-задачи.
+      - name: Mapping report smoke (markdown and no-pairs)
+        run: |
+          smoke="$RUNNER_TEMP/report-smoke-md"
+          mkdir -p "$smoke"
+          cat > "$smoke/ReportSmoke.csproj" <<'EOF'
+          <Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup>
+              <OutputType>Exe</OutputType>
+              <TargetFramework>net10.0</TargetFramework>
+              <Nullable>enable</Nullable>
+              <ImplicitUsings>enable</ImplicitUsings>
+              <FusionMapperEmitMappingReport>true</FusionMapperEmitMappingReport>
+              <FusionMapperMappingReportFormat>markdown</FusionMapperMappingReportFormat>
+            </PropertyGroup>
+            <ItemGroup>
+              <ProjectReference Include="@WORKSPACE@/src/FusionMapper/FusionMapper.csproj" />
+              <ProjectReference Include="@WORKSPACE@/src/FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+            </ItemGroup>
+            <ItemGroup>
+              <CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
+              <CompilerVisibleProperty Include="FusionMapperEmitMappingReport" />
+              <CompilerVisibleProperty Include="FusionMapperMappingReportFormat" />
+            </ItemGroup>
+            <Import Project="@WORKSPACE@/src/FusionMapper/FusionMapper.targets" />
+          </Project>
+          EOF
+          sed -i "s|@WORKSPACE@|$GITHUB_WORKSPACE|g" "$smoke/ReportSmoke.csproj"
+          cat > "$smoke/Program.cs" <<'EOF'
+          using FusionMapper;
+          var dto = new Src { Name = "x" }.Map().To<Tgt>();
+          System.Console.WriteLine(dto.Name);
+          public class Src { public string Name { get; set; } = ""; }
+          public class Tgt { public string Name { get; set; } = ""; }
+          EOF
+          dotnet build "$smoke/ReportSmoke.csproj" -c Release
+          report="$smoke/bin/Release/net10.0/FusionMapper.MappingReport.md"
+          test -f "$report"
+          grep -q '## Generated pairs: 1' "$report"
+          grep -q '| Name | Name |' "$report"
+          cat > "$smoke/Program.cs" <<'EOF'
+          System.Console.WriteLine("no mapping call sites");
+          EOF
+          dotnet build "$smoke/ReportSmoke.csproj" -c Release
+          grep -q '## Generated pairs: 0' "$report"
+
   test:
     name: Tests (${{ matrix.os }}, interceptors ${{ matrix.interceptors == 'true' && 'on' || 'off' }})
     runs-on: ${{ matrix.os }}
@@ -102,12 +200,29 @@ jobs:
       - name: Pack library
         run: dotnet pack src/FusionMapper/FusionMapper.csproj -c Release -o ./artifacts/package
 
+      - name: Pack testing helpers
+        run: dotnet pack src/FusionMapper.Testing/FusionMapper.Testing.csproj -c Release -o ./artifacts/package
+
       # Листинг снимается в файл: grep -q завершается сразу и при pipefail дал бы SIGPIPE от unzip.
+      # Глоб по версии отсекает FusionMapper.Testing.*.nupkg, который тоже лежит в artifacts/package.
       - name: Verify analyzer assemblies are packed
         run: |
-          unzip -l ./artifacts/package/FusionMapper.*.nupkg > package-contents.txt
+          unzip -l ./artifacts/package/FusionMapper.[0-9]*.nupkg > package-contents.txt
           grep -q 'analyzers/dotnet/cs/FusionMapper.SourceGenerator.dll' package-contents.txt
           grep -q 'analyzers/dotnet/cs/FusionMapper.CodeFixes.dll' package-contents.txt
+          grep -q 'build/FusionMapper.props' package-contents.txt
+          grep -q 'build/FusionMapper.targets' package-contents.txt
+
+      # Упакованный readme обязан нести абсолютные GitHub-ссылки: repo-relative docs/*.md
+      # дают 404 на nuget.org. Сам dotnet pack требует лишь существования файла.
+      - name: Verify NuGet readme links are absolute
+        run: |
+          unzip -p ./artifacts/package/FusionMapper.[0-9]*.nupkg README.NuGet.md > packed-readme.md
+          grep -q 'https://github.com/gandjustas/FusionMapper/blob/main/docs/' packed-readme.md
+          if grep -q '](docs/' packed-readme.md; then
+            echo 'Packed readme still contains repo-relative docs links' >&2
+            exit 1
+          fi
 
   aot-smoke:
     name: NativeAOT smoke (${{ matrix.rid }})

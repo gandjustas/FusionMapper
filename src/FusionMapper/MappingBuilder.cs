@@ -1796,9 +1796,7 @@ static class MappingBuilder
             {
                 // NonPublic намеренно: генератор принимает и internal-конверсии,
                 // рантайм-фолбэк должен находить те же методы.
-#pragma warning disable S3011
                 methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
-#pragma warning restore S3011
             }
             catch (TypeLoadException)
             {

@@ -61,7 +61,9 @@ jobs:
         run: samples/FusionMapper.AotSmoke/bin/Release/net10.0/linux-x64/publish/FusionMapper.AotSmoke
 
       - name: Pack
-        run: dotnet pack src/FusionMapper/FusionMapper.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
+        run: |
+          dotnet pack src/FusionMapper/FusionMapper.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
+          dotnet pack src/FusionMapper.Testing/FusionMapper.Testing.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
 
       # Get a short-lived NuGet API key
       - name: NuGet login (OIDC → temp API key)

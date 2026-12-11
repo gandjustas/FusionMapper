@@ -37,6 +37,18 @@ internal static class CodeFixVerifier
         return [.. actions.Select(a => a.Title)];
     }
 
+    public static async Task<string> ApplyFixByTitleAsync(string source, string diagnosticId, string titleFragment)
+    {
+        var (document, diagnostics) = await PrepareAsync(source, null).ConfigureAwait(false);
+        var diagnostic = diagnostics.First(d => d.Id == diagnosticId);
+        var actions = await GetActionsAsync(document, diagnostic).ConfigureAwait(false);
+
+        var action = actions.FirstOrDefault(a => a.Title.Contains(titleFragment, StringComparison.Ordinal))
+            ?? throw new InvalidOperationException($"No code fix with title containing '{titleFragment}' for {diagnosticId}.");
+
+        return await ApplyAsync(document, action).ConfigureAwait(false);
+    }
+
     public static async Task<bool> HasFixAsync(string source, string diagnosticId)
     {
         var (document, diagnostics) = await PrepareAsync(source, null).ConfigureAwait(false);
@@ -114,8 +126,10 @@ internal static class CodeFixVerifier
     private static readonly CodeFixProvider[] AllProviders =
     [
         new IgnoreUnmappedMembersFixProvider(),
+        new MapUnmappedMembersFixProvider(),
         new ExplicitPathFixProvider(),
-        new UserConversionStubFixProvider()
+        new UserConversionStubFixProvider(),
+        new ConversionSignatureFixProvider()
     ];
 
     private static async Task<string> ApplyAsync(Document document, CodeAction action)

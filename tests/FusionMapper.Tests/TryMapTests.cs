@@ -1,3 +1,5 @@
+using FusionMapper.Testing;
+
 namespace FusionMapper.Tests;
 
 public class TryMapTests

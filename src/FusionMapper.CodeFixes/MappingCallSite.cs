@@ -91,16 +91,24 @@ internal static class MappingCallSite
     /// Добавляет атрибут свойству или полю. Позиционные параметры record сюда не попадают:
     /// неразрешённый параметр конструктора даёт FMAP009, а не FMAP005.
     /// </summary>
-    public static SyntaxNode AddAttribute(SyntaxNode member, string attributeName)
+    public static SyntaxNode AddAttribute(SyntaxNode member, string attributeName, string? argumentExpression = null)
     {
         if (member is not MemberDeclarationSyntax declaration)
         {
             return member;
         }
 
-        var list = SyntaxFactory.AttributeList(
-            SyntaxFactory.SingletonSeparatedList(
-                SyntaxFactory.Attribute(SyntaxFactory.ParseName(attributeName))));
+        var attribute = SyntaxFactory.Attribute(SyntaxFactory.ParseName(attributeName));
+
+        if (argumentExpression is not null)
+        {
+            attribute = attribute.WithArgumentList(
+                SyntaxFactory.AttributeArgumentList(
+                    SyntaxFactory.SingletonSeparatedList(
+                        SyntaxFactory.AttributeArgument(SyntaxFactory.ParseExpression(argumentExpression)))));
+        }
+
+        var list = SyntaxFactory.AttributeList(SyntaxFactory.SingletonSeparatedList(attribute));
 
         return declaration.AddAttributeLists(list);
     }

@@ -25,8 +25,8 @@ public class FusionMapper<TSource, TTarget>
     {
         if (source is null && NullSourceMapsToDefault()) return default!;
 
-        creator ??= (Func<TSource, TTarget>)MappingBuilder.BuildCreationLambda(typeof(TSource), typeof(TTarget)).Compile();
-        return creator(source);
+        EnsureMapCompiled();
+        return creator!(source);
     }
 
     public static TTarget Map(TSource source, TTarget target)
@@ -41,16 +41,16 @@ public class FusionMapper<TSource, TTarget>
             return Map(source);
         }
 
-        assigner ??= (Func<TSource, TTarget, TTarget>)MappingBuilder.BuildAssignmentFuncLambda(typeof(TSource), typeof(TTarget)).Compile();
-        return assigner(source, target);
+        EnsureAssignerCompiled();
+        return assigner!(source, target);
     }
 
     public static IQueryable<TTarget> Project(IQueryable<TSource> source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var rewrittenSource = ExpressionRewriter.Rewrite(source);
-        projector ??= (Expression<Func<TSource, TTarget>>)MappingBuilder.BuildCreationLambda(typeof(TSource), typeof(TTarget));
-        return rewrittenSource.Select(projector);
+        EnsureProjectorCompiled();
+        return rewrittenSource.Select(projector!);
     }
 
     public static MappingResult<TTarget> TryMap(TSource source)
@@ -70,17 +70,55 @@ public class FusionMapper<TSource, TTarget>
         }
     }
 
+    /// <summary>
+    /// Forces compilation of the runtime-fallback creation delegate without mapping anything.
+    /// No-op when a generated mapper is already registered. Used by opt-in startup validation
+    /// (<c>FusionMapperValidateAtStartup</c>) and available for manual warm-up.
+    /// </summary>
+    public static void EnsureMapCompiled()
+    {
+        creator ??= (Func<TSource, TTarget>)MappingBuilder.BuildCreationLambda(typeof(TSource), typeof(TTarget)).Compile();
+    }
+
+    /// <summary>
+    /// Forces compilation of the runtime-fallback assignment delegate (mapping into an existing
+    /// instance). Pairs the builder cannot compile throw <see cref="MappingException"/> here;
+    /// failures it embeds as runtime throws (e.g. a target with no writable members) surface
+    /// on invocation.
+    /// </summary>
+    public static void EnsureAssignerCompiled()
+    {
+        assigner ??= (Func<TSource, TTarget, TTarget>)MappingBuilder.BuildAssignmentFuncLambda(typeof(TSource), typeof(TTarget)).Compile();
+    }
+
+    /// <summary>
+    /// Forces compilation of the runtime-fallback TryMap delegate with property-path attribution.
+    /// Throws <see cref="MappingException"/> when the pair cannot be mapped.
+    /// </summary>
+    public static void EnsureTryMapCompiled()
+    {
+        pathAwareCreator ??= (Func<TSource, TTarget>)MappingBuilder
+            .BuildCreationLambda(typeof(TSource), typeof(TTarget), withPaths: true)
+            .Compile();
+    }
+
+    /// <summary>
+    /// Forces construction of the runtime-fallback projection expression.
+    /// Throws <see cref="MappingException"/> when the pair cannot be mapped.
+    /// </summary>
+    public static void EnsureProjectorCompiled()
+    {
+        projector ??= (Expression<Func<TSource, TTarget>>)MappingBuilder.BuildCreationLambda(typeof(TSource), typeof(TTarget));
+    }
+
     // TryMap компилирует отдельный делегат с атрибуцией путей: Map и Project остаются без
     // TryCatch/Block-обёрток (проекция должна транслироваться провайдером LINQ).
     private static TTarget MapWithPaths(TSource source)
     {
         if (source is null && NullSourceMapsToDefault()) return default!;
 
-        pathAwareCreator ??= (Func<TSource, TTarget>)MappingBuilder
-            .BuildCreationLambda(typeof(TSource), typeof(TTarget), withPaths: true)
-            .Compile();
-
-        return pathAwareCreator(source);
+        EnsureTryMapCompiled();
+        return pathAwareCreator!(source);
     }
 
     private static bool NullSourceMapsToDefault()

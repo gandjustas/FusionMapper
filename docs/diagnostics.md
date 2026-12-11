@@ -18,7 +18,10 @@ fast at runtime with `MappingException`.
 | FMAP009 | Error / Warning | No suitable constructor, or `required`/`init` members cannot be filled. |
 | FMAP010 | Error / Warning | Mapping into an existing instance is not supported. |
 | FMAP011 | Error / Warning | `[FusionMapperProperty]` source path cannot be resolved. |
+| FMAP012 | Warning | `[FusionMapperConversion]` method is ignored: invalid signature. |
+| FMAP013 | Warning | Duplicate `[FusionMapperConversion]` methods for the same pair. |
 
+<a id="fmap001"></a>
 ## FMAP001 — incompatible types
 
 ```csharp
@@ -29,6 +32,7 @@ var n = "42".Map().To<int>();   // FMAP001: string → int has no supported conv
 [user-defined conversion](mapping.md#user-defined-conversions). Built-in conversions:
 implicit/explicit casts, enum ↔ string/int, `Nullable<T>` wrapping/unwrapping.
 
+<a id="fmap002"></a>
 ## FMAP002 — unsupported call inside an expression tree
 
 ```csharp
@@ -45,6 +49,7 @@ query.Select(x => x.TryMap().To<Dto>().Value);
 query.Project().To<Dto>();
 ```
 
+<a id="fmap003"></a>
 ## FMAP003 — anonymous type
 
 ```csharp
@@ -55,12 +60,14 @@ var dto = anon.Map().To<Dto>();   // FMAP003
 **Fix:** use a named type (record, class, struct). Anonymous types have no stable compile-time identity
 for the generator.
 
+<a id="fmap004"></a>
 ## FMAP004 — backing field not resolved
 
 The `UnsafeAccessor` fast path could not resolve the backing field of `FusionSource<T>` /
 `FusionProjection<T>` / `FusionTrySource<T>`; a fallback field name is used. This is informational —
 mapping still works. If it appears after upgrading FusionMapper, report it.
 
+<a id="fmap005"></a>
 ## FMAP005 — unmapped target members
 
 ```csharp
@@ -84,8 +91,13 @@ typo is visible without opening the source type. Long lists are capped at 10 ent
 public string Nickname { get; set; }
 ```
 
-The IDE offers **"Mark unmapped members with [FusionMapperIgnore]"** (with Fix All), which applies
-option 2 to every listed member. It is purely additive — those members already kept their defaults.
+The IDE offers two fixes (both with Fix All):
+
+- **"Map unmapped members via [FusionMapperProperty] (suggested paths)"** — adds
+  `[FusionMapperProperty("Name")]` pointing at the closest source member. Offered only when the
+  candidate's type actually maps to the member type, so the fix never turns FMAP005 into FMAP001.
+- **"Mark unmapped members with [FusionMapperIgnore]"** — applies option 2 to every listed member.
+  It is purely additive — those members already kept their defaults.
 
 ```xml
 <!-- 3. Suppress project-wide: -->
@@ -94,6 +106,18 @@ option 2 to every listed member. It is purely additive — those members already
 </PropertyGroup>
 ```
 
+For new code where an unmapped member must fail the build, the opposite switch escalates FMAP005
+to an error (in both interceptor and runtime-fallback modes):
+
+```xml
+<PropertyGroup>
+  <FusionMapperTreatUnmappedAsError>true</FusionMapperTreatUnmappedAsError>
+</PropertyGroup>
+```
+
+If both flags are set, suppression wins and FMAP005 is not reported.
+
+<a id="fmap006"></a>
 ## FMAP006 — no source members match
 
 ```csharp
@@ -108,6 +132,7 @@ concatenation), point the target member at an explicit source path with
 [`[FusionMapperProperty]`](mapping.md#explicit-source-paths), or accept the IDE fix that scaffolds a
 [user-defined conversion](mapping.md#user-defined-conversions) for the pair.
 
+<a id="fmap007"></a>
 ## FMAP007 — recursive mapping
 
 ```csharp
@@ -125,6 +150,7 @@ provide a [user-defined conversion](mapping.md#user-defined-conversions) for one
 cycle — the generator calls the method as-is and does not recurse into its body. The IDE offers a
 fix that scaffolds exactly such a method.
 
+<a id="fmap008"></a>
 ## FMAP008 — collection cannot be materialized
 
 ```csharp
@@ -141,6 +167,7 @@ var bag = list.Map().To<Bag>();   // FMAP008
 parameterless constructor and a public `Add(key, value)` (or map to `Dictionary<K,V>` /
 `IDictionary<K,V>` / `IReadOnlyDictionary<K,V>`).
 
+<a id="fmap009"></a>
 ## FMAP009 — no suitable constructor / required members
 
 ```csharp
@@ -157,6 +184,7 @@ var dto = user.Map().To<UserDto>();   // FMAP009
 or add settable/`required` members the mapper can fill. `required` and `init` members must be fillable
 from the source.
 
+<a id="fmap010"></a>
 ## FMAP010 — existing target has no writable members
 
 ```csharp
@@ -167,6 +195,7 @@ source.Map().To(existingDto);   // FMAP010
 
 **Fix:** use creation mapping (`Map().To<UserDto>()`), or expose settable members on the target.
 
+<a id="fmap011"></a>
 ## FMAP011 — explicit source path cannot be resolved
 
 ```csharp
@@ -189,16 +218,68 @@ alongside the attribute — the error is suppressed and the member keeps its def
 The IDE offers one fix per suggested segment (`Use 'Address' instead of 'Adress'`), keeping the
 resolved prefix and the tail of the path, plus `Remove [FusionMapperProperty]`.
 
+<a id="fmap012"></a>
+## FMAP012 — conversion method is ignored
+
+```csharp
+public class Conversions
+{
+    [FusionMapperConversion]
+    public Money Map(decimal amount) => new Money(amount);   // FMAP012: must be static
+}
+```
+
+A `[FusionMapperConversion]` method with an invalid signature is silently skipped by the mapper —
+without this diagnostic the pair would fail with FMAP001 and no hint that the conversion exists.
+The method must be:
+
+- `static`, non-generic, `public` or `internal`;
+- return a value (not `void`);
+- take exactly one parameter, without `ref`/`out`/`in`;
+- declared in a non-generic containing type.
+
+The message lists every violated rule. Reported on the method itself, even if the pair is never
+mapped anywhere. Always a warning: the mapping may still work by conventions.
+
+**Fix:** correct the signature (usually: add `static`). The IDE offers fixes for the two most common
+violations: **"Make conversion method 'Map' static"** and **"Make conversion method 'Map' internal"**.
+Generic/void/parameter-count violations change the method's semantics and have no automatic fix.
+
+<a id="fmap013"></a>
+## FMAP013 — duplicate user-defined conversions
+
+```csharp
+public static class ConversionsA
+{
+    [FusionMapperConversion]
+    public static Money Map(decimal amount) => new Money(amount);
+}
+
+public static class ConversionsB
+{
+    [FusionMapperConversion]
+    public static Money Map(decimal amount) => new Money(amount * 2);   // FMAP013 on both methods
+}
+```
+
+Two valid conversion methods for the same source → target pair are ambiguous. The generator picks
+the one whose full name (`Namespace.Type.Method`) is lexicographically first (ordinal) and warns on
+every method in the group, naming the winner. Nullability is ignored when comparing pairs:
+`Map(string)` and `Map(string?)` collide.
+
+**Fix:** remove or rename the losing method, or merge the two implementations.
+
 ## Code fixes
 
 The package ships `FusionMapper.CodeFixes.dll` alongside the generator, so the IDE lightbulb offers:
 
 | Diagnostic | Fix |
 | :--- | :--- |
-| FMAP005 | Mark the listed members with `[FusionMapperIgnore]` (Fix All supported) |
+| FMAP005 | Map the listed members via `[FusionMapperProperty]` with suggested paths (type-checked); or mark them with `[FusionMapperIgnore]` (Fix All supported) |
 | FMAP011 | Replace the failing path segment with a suggested member; or remove the attribute |
 | FMAP011 (path resolves, type does not map) | Scaffold a `[FusionMapperConversion]` method |
 | FMAP001 / FMAP006 / FMAP007 | Scaffold a `[FusionMapperConversion]` method for the pair |
+| FMAP012 | Make the conversion method `static` or `internal` |
 
 Notes and limits:
 
@@ -221,19 +302,51 @@ Opt-in inventory of what the generator produced, for CI audit:
 ```xml
 <PropertyGroup>
   <FusionMapperEmitMappingReport>true</FusionMapperEmitMappingReport>
+  <!-- comment (default) | json | markdown -->
+  <FusionMapperMappingReportFormat>json</FusionMapperMappingReportFormat>
 </PropertyGroup>
 ```
 
-Emits `FusionMapper.MappingReport.g.cs` next to the other generated files — a comment-only manifest
-(no API surface, no runtime cost) listing every generated pair with its call kind, plus the types
-that have unmapped target members:
+Every format lists each generated pair with its call kind, a per-member table
+(target member ← source path, with the conversion/collection/aggregate used where non-trivial,
+and `.ctor(param)` rows for constructor-filled members), plus the types with unmapped target members.
 
-```text
-// Generated pairs: 1
-//   SourceTo: global::MyApp.Order -> global::MyApp.OrderDto
-//
-// Types with unmapped target members (FMAP005): 1
-//   global::MyApp.OrderDto: Nickname
-```
+- **comment** (default) — `FusionMapper.MappingReport.g.cs` next to the other generated files
+  (requires `EmitCompilerGeneratedFiles` to inspect on disk). Comment-only: no API surface, no runtime cost.
 
-Archive it as a build artifact to diff mapping coverage between commits.
+  ```text
+  // Generated pairs: 1
+  //   SourceTo: global::MyApp.Order -> global::MyApp.OrderDto
+  //     Id <- Id
+  //     CustomerAddressCity <- Customer.Address.City
+  //
+  // Types with unmapped target members (FMAP005): 1
+  //   global::MyApp.OrderDto: Nickname
+  ```
+
+- **json** / **markdown** — the generator emits the payload as a comment-only `.g.cs`, and a build
+  target unwraps it into a real `FusionMapper.MappingReport.json` / `.md` in the output directory
+  (`bin/<Configuration>/<tfm>/`). The target sets `EmitCompilerGeneratedFiles` itself.
+
+  ```json
+  {
+    "generatedPairs": [
+      {
+        "kind": "SourceTo",
+        "source": "global::MyApp.Order",
+        "target": "global::MyApp.OrderDto",
+        "members": [
+          { "target": "Id", "source": "Id" },
+          { "target": "CustomerAddressCity", "source": "Customer.Address.City" }
+        ]
+      }
+    ],
+    "unmapped": [
+      { "target": "global::MyApp.OrderDto", "members": ["Nickname"] }
+    ]
+  }
+  ```
+
+Archive the report as a build artifact and diff it between commits to catch mapping regressions
+(a member silently stopping to map shows up as a changed `members`/`unmapped` entry). The markdown
+format renders as a PR comment for mapping reviews.

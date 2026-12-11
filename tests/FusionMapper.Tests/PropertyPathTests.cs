@@ -1,3 +1,5 @@
+using FusionMapper.Testing;
+
 namespace FusionMapper.Tests;
 
 // Full PropertyPath composition across the whole TryMap graph. These tests run in both

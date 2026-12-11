@@ -223,13 +223,8 @@ class MappingBuilder(Compilation compilation)
 
         foreach (var method in EnumerateAssemblyMethods(compilation.Assembly.GlobalNamespace))
         {
-            if (!method.IsStatic ||
-                method.IsGenericMethod ||
-                method.ReturnsVoid ||
-                method.Parameters.Length != 1 ||
-                method.Parameters[0].RefKind != RefKind.None ||
-                method.ContainingType.IsGenericType ||
-                method.DeclaredAccessibility is not (Accessibility.Public or Accessibility.Internal))
+            // Невалидные сигнатуры диагностируются отдельно (FMAP012) и здесь просто пропускаются.
+            if (ConversionSignature.Validate(method) is not null)
             {
                 continue;
             }
@@ -303,7 +298,7 @@ class MappingBuilder(Compilation compilation)
             SymbolDisplayMiscellaneousOptions.UseSpecialTypes |
             SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
 
-    private static string GetMethodFullName(IMethodSymbol method)
+    internal static string GetMethodFullName(IMethodSymbol method)
     {
         return method.ContainingType.ToDisplayString(MethodContainerFormat) + "." + method.Name;
     }
@@ -1940,6 +1935,12 @@ class MappingBuilder(Compilation compilation)
     internal ImmutableArray<string> GetReadableMemberNames(ITypeSymbol type) =>
         [.. GetReadableMembers(type).Select(member => member.Name)];
 
+    internal ImmutableArray<(string Name, ITypeSymbol Type)> GetReadableMembersWithType(ITypeSymbol type) =>
+        [.. GetReadableMembers(type).Select(member => (member.Name, member.Type))];
+
+    internal ITypeSymbol? GetTargetMemberType(INamedTypeSymbol type, string memberName) =>
+        GetTargetMembers(type).FirstOrDefault(member => member.Name == memberName)?.Type;
+
     private ImmutableArray<ReadableMember> GetReadableMembers(ITypeSymbol type)
     {
         return readableMembersCache.GetOrAdd(type, static t => [.. GetReadableMembersCore(t)]);
@@ -2241,9 +2242,7 @@ class MappingBuilder(Compilation compilation)
                     {
                         break;
                     }
-#pragma warning disable S3877
                     throw new InvalidOperationException();
-#pragma warning restore S3877
                 }
             }
             

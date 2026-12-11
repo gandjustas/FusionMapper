@@ -24,7 +24,6 @@ internal struct HashCode
 
     // The seed only randomizes hash distribution (as in the .NET runtime implementation);
     // it is not used for any security purpose, so a non-cryptographic RNG is intentional.
-#pragma warning disable S2245
     [System.Diagnostics.CodeAnalysis.SuppressMessage("MicrosoftCodeAnalysisCorrectness", "RS1035:Do not use APIs banned for analyzers", Justification = "Static method")]
     private static uint GenerateGlobalSeed()
     {
@@ -32,7 +31,6 @@ internal struct HashCode
         new Random().NextBytes(buffer);
         return BitConverter.ToUInt32(buffer, 0);
     }
-#pragma warning restore S2245
 
     public static int Combine<T1>(T1 value1)
     {
@@ -374,7 +372,6 @@ internal struct HashCode
     //   about people who might have incorrectly used this type.
 
     // Throwing from these Obsolete(error: true) overrides is by design (see comments above).
-#pragma warning disable S3877
     [Obsolete("HashCode is a mutable struct and should not be compared with other HashCodes. Use ToHashCode to retrieve the computed hash code.", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public override int GetHashCode() => throw new NotSupportedException("Hash code not supported");
@@ -382,7 +379,6 @@ internal struct HashCode
     [Obsolete("HashCode is a mutable struct and should not be compared with other HashCodes.", error: true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public override bool Equals(object? obj) => throw new NotSupportedException("Equality not supported");
-#pragma warning restore S3877
 #pragma warning restore 0809
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

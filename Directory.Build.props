@@ -25,11 +25,6 @@
     <PackageReference Include="DotNetProjectFile.Analyzers" Version="1.20.0" PrivateAssets="all" />
     <PackageReference Include="Meziantou.Analyzer" Version="$(MeziantouAnalyzerVersion)" PrivateAssets="all" />
     <PackageReference Include="Roslynator.Analyzers" Version="5.0.1" PrivateAssets="all" />
-    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.37.0.15768" PrivateAssets="all" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ThirdPartyLicense Include="SonarAnalyzer.CSharp" Hash="IBM9yngU7omFyJOMSFSy0w" />
   </ItemGroup>
 
 </Project>

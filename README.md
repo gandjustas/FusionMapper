@@ -114,17 +114,22 @@ Mappings are validated at compile time:
 | **FMAP009** | Error¹ / Warning¹ | No suitable constructor, or `required`/`init` members cannot be filled. |
 | **FMAP010** | Error¹ / Warning¹ | Mapping into an existing instance is not supported (no writable members). |
 | **FMAP011** | Error¹ / Warning¹ | `[FusionMapperProperty]` source path cannot be resolved. |
+| **FMAP012** | Warning | `[FusionMapperConversion]` method is ignored: invalid signature. |
+| **FMAP013** | Warning | Duplicate `[FusionMapperConversion]` methods for the same pair. |
 
 Messages are actionable: FMAP011 names the failing path segment and suggests the closest member,
 FMAP005 names the closest source member per unmapped target member, FMAP007 prints the cycle.
 
-The package also ships IDE code fixes: mark unmapped members with `[FusionMapperIgnore]` (FMAP005),
-correct a mistyped `[FusionMapperProperty]` path (FMAP011), and scaffold a `[FusionMapperConversion]`
-method for pairs the conventions cannot handle (FMAP001/006/007, and FMAP011 when the path resolves
-but the types do not map).
+The package also ships IDE code fixes: map unmapped members via `[FusionMapperProperty]` with
+type-checked suggested paths or mark them with `[FusionMapperIgnore]` (FMAP005), correct a mistyped
+`[FusionMapperProperty]` path (FMAP011), scaffold a `[FusionMapperConversion]` method for pairs
+the conventions cannot handle (FMAP001/006/007, and FMAP011 when the path resolves but the types do
+not map), and repair an invalid conversion signature (FMAP012: make the method `static`/`internal`).
 
-For CI audit, `<FusionMapperEmitMappingReport>true</FusionMapperEmitMappingReport>` emits a
-comment-only manifest of every generated pair and every type with unmapped members.
+For CI audit, `<FusionMapperEmitMappingReport>true</FusionMapperEmitMappingReport>` emits a manifest
+of every generated pair with a per-member mapping table and every type with unmapped members.
+`<FusionMapperMappingReportFormat>` picks the format: `comment` (default, comment-only generated
+file), `json` or `markdown` (a real file in the build output, diffable between commits).
 
 See [docs/diagnostics.md](docs/diagnostics.md) for fix-it examples per code.
 
@@ -137,6 +142,9 @@ FMAP005 is resolved by renaming members, marking intentionally unmapped members 
   <FusionMapperSuppressUnmappedWarnings>true</FusionMapperSuppressUnmappedWarnings>
 </PropertyGroup>
 ```
+
+The opposite switch, `<FusionMapperTreatUnmappedAsError>true</FusionMapperTreatUnmappedAsError>`,
+escalates FMAP005 to an error for codebases where unmapped members must fail the build.
 
 ## Generated code
 
@@ -158,6 +166,10 @@ For `IQueryable` projections an expression-tree mapper is registered at startup 
 </PropertyGroup>
 ```
 
+In runtime-fallback mode, `<FusionMapperValidateAtStartup>true</FusionMapperValidateAtStartup>`
+compiles every pair the generator could not produce at startup and fails with one aggregated error
+instead of on the first call in production.
+
 ## Examples
 
 [CleanArchitecture](https://github.com/gandjustas/FusionMapper/tree/main/examples/CleanArchitecture) — AutoMapper 16 → FusionMapper migration of Jason Taylor's Clean Architecture template: DI registration and 3 profiles deleted, EF `ProjectTo` → `Project().To<>()`.
@@ -169,7 +181,7 @@ For `IQueryable` projections an expression-tree mapper is registered at startup 
 - [Queryable projections](docs/projections.md) — EF Core `Project().To<T>()`.
 - [Diagnostics](docs/diagnostics.md) — every FMAP code with fix-it examples.
 - [Performance](docs/performance.md) — allocation budgets, NativeAOT smoke, benchmarks.
-- [Testing](docs/testing.md) — unit-testing mappings and allocation gates.
+- [Testing](docs/testing.md) — unit-testing mappings, allocation gates and coverage checks ([FusionMapper.Testing](https://www.nuget.org/packages/FusionMapper.Testing)).
 - [Cookbook](docs/cookbook.md) — CQRS, EF Core, tracked-entity updates, batch pipelines.
 
 ## License

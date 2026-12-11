@@ -26,7 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="../../tests/FusionMapper.Tests/AllocationGate.cs" Link="AllocationGate.cs" />
+    <Compile Include="../../src/FusionMapper.Testing/AllocationGate.cs" Link="AllocationGate.cs" />
   </ItemGroup>
 
 </Project>

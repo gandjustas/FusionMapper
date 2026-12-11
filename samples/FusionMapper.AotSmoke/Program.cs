@@ -1,6 +1,6 @@
 using FusionMapper;
 using FusionMapper.AotSmoke;
-using FusionMapper.Tests;
+using FusionMapper.Testing;
 
 // NativeAOT/trim smoke: the interceptor-owned mapping path must publish without
 // trim/AOT warnings and keep the same allocation budgets inside the native binary.

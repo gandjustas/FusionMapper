@@ -93,7 +93,6 @@ public class SilentDataLossTests
     }
 
     // Intentionally empty: the fixtures verify mapping between member-less types.
-#pragma warning disable S2094
     internal class EmptySource
     {
     }
@@ -101,5 +100,4 @@ public class SilentDataLossTests
     internal class EmptyTarget
     {
     }
-#pragma warning restore S2094
 }

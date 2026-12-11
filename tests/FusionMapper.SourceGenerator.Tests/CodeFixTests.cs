@@ -220,6 +220,212 @@ public class CodeFixTests
         await Assert.That(hasFix).IsTrue();
     }
 
+    [Test]
+    public async Task FMAP005_Fix_Maps_Typo_Member_Via_Explicit_Path()
+    {
+        var source = """
+            using FusionMapper;
+
+            public class Src { public string Name { get; set; } }
+            public class Tgt { public string Name { get; set; } public string Nmae { get; set; } }
+
+            public static class TestClass
+            {
+                public static Tgt Map(Src s) => s.Map().To<Tgt>();
+            }
+            """;
+
+        var fixedSource = await CodeFixVerifier
+            .ApplyFixByTitleAsync(source, "FMAP005", "suggested paths").ConfigureAwait(false);
+
+        await Assert.That(fixedSource).Contains("[FusionMapperProperty(\"Name\")]");
+        await Assert.That(fixedSource).Contains("public string Nmae");
+    }
+
+    [Test]
+    public async Task FMAP005_Suggestion_Fix_Resolves_Warning()
+    {
+        var source = """
+            using FusionMapper;
+
+            public class Src { public string Name { get; set; } }
+            public class Tgt { public string Name { get; set; } public string Nmae { get; set; } }
+
+            public static class TestClass
+            {
+                public static Tgt Map(Src s) => s.Map().To<Tgt>();
+            }
+            """;
+
+        var fixedSource = await CodeFixVerifier
+            .ApplyFixByTitleAsync(source, "FMAP005", "suggested paths").ConfigureAwait(false);
+
+        var hasFix = await CodeFixVerifier.HasFixAsync(fixedSource, "FMAP005").ConfigureAwait(false);
+        await Assert.That(hasFix).IsFalse();
+    }
+
+    [Test]
+    public async Task FMAP005_Suggestion_Fix_Not_Offered_When_Types_Incompatible()
+    {
+        // Имя близко, но int не маппится в string: подсказка не должна порождать FMAP001.
+        var source = """
+            using FusionMapper;
+
+            public class Src { public string Id { get; set; } public int Name { get; set; } }
+            public class Tgt { public string Id { get; set; } public string Nmae { get; set; } }
+
+            public static class TestClass
+            {
+                public static Tgt Map(Src s) => s.Map().To<Tgt>();
+            }
+            """;
+
+        var titles = await CodeFixVerifier.GetFixTitlesAsync(source, "FMAP005").ConfigureAwait(false);
+
+        await Assert.That(titles.Any(t => t.Contains("suggested paths", StringComparison.Ordinal))).IsFalse();
+        await Assert.That(titles.Any(t => t.Contains("FusionMapperIgnore", StringComparison.Ordinal))).IsTrue();
+    }
+
+    [Test]
+    public async Task FMAP012_Fix_Makes_Method_Static()
+    {
+        var source = """
+            using FusionMapper;
+
+            public class Conversions
+            {
+                [FusionMapperConversion]
+                public long Map(decimal value) => (long)value;
+            }
+            """;
+
+        var fixedSource = await CodeFixVerifier
+            .ApplyFixByTitleAsync(source, "FMAP012", "static").ConfigureAwait(false);
+
+        await Assert.That(fixedSource).Contains("public static long Map");
+
+        var hasFix = await CodeFixVerifier.HasFixAsync(fixedSource, "FMAP012").ConfigureAwait(false);
+        await Assert.That(hasFix).IsFalse();
+    }
+
+    [Test]
+    public async Task FMAP012_Fix_Makes_Method_Internal()
+    {
+        var source = """
+            using FusionMapper;
+
+            public class Conversions
+            {
+                [FusionMapperConversion]
+                private static long Map(decimal value) => (long)value;
+            }
+            """;
+
+        var fixedSource = await CodeFixVerifier
+            .ApplyFixByTitleAsync(source, "FMAP012", "internal").ConfigureAwait(false);
+
+        await Assert.That(fixedSource).Contains("internal static long Map");
+
+        var hasFix = await CodeFixVerifier.HasFixAsync(fixedSource, "FMAP012").ConfigureAwait(false);
+        await Assert.That(hasFix).IsFalse();
+    }
+
+    [Test]
+    public async Task FMAP012_Fix_Makes_ProtectedInternal_Method_Internal()
+    {
+        // Замена только первого токена давала бы "internal internal" (CS1004).
+        var source = """
+            using FusionMapper;
+
+            public class Conversions
+            {
+                [FusionMapperConversion]
+                protected internal static long Map(decimal value) => (long)value;
+            }
+            """;
+
+        var fixedSource = await CodeFixVerifier
+            .ApplyFixByTitleAsync(source, "FMAP012", "internal").ConfigureAwait(false);
+
+        await Assert.That(fixedSource).Contains("internal static long Map");
+        await Assert.That(fixedSource.Contains("internal internal", StringComparison.Ordinal)).IsFalse();
+
+        var hasFix = await CodeFixVerifier.HasFixAsync(fixedSource, "FMAP012").ConfigureAwait(false);
+        await Assert.That(hasFix).IsFalse();
+    }
+
+    [Test]
+    public async Task FMAP012_Fix_Makes_PrivateProtected_Method_Internal()
+    {
+        // "internal protected" ≡ protected internal — всё ещё недоступно по ConversionSignature.
+        var source = """
+            using FusionMapper;
+
+            public class Conversions
+            {
+                [FusionMapperConversion]
+                private protected static long Map(decimal value) => (long)value;
+            }
+            """;
+
+        var fixedSource = await CodeFixVerifier
+            .ApplyFixByTitleAsync(source, "FMAP012", "internal").ConfigureAwait(false);
+
+        await Assert.That(fixedSource).Contains("internal static long Map");
+        await Assert.That(fixedSource.Contains("protected", StringComparison.Ordinal)).IsFalse();
+
+        var hasFix = await CodeFixVerifier.HasFixAsync(fixedSource, "FMAP012").ConfigureAwait(false);
+        await Assert.That(hasFix).IsFalse();
+    }
+
+    [Test]
+    public async Task FMAP012_Fix_Makes_ImplicitPrivate_Method_Internal()
+    {
+        // Без модификаторов доступа доступность неявно private — фикс обязан вставить internal.
+        var source = """
+            using FusionMapper;
+
+            public class Conversions
+            {
+                [FusionMapperConversion]
+                static long Map(decimal value) => (long)value;
+            }
+            """;
+
+        var fixedSource = await CodeFixVerifier
+            .ApplyFixByTitleAsync(source, "FMAP012", "internal").ConfigureAwait(false);
+
+        await Assert.That(fixedSource).Contains("internal static long Map");
+
+        var hasFix = await CodeFixVerifier.HasFixAsync(fixedSource, "FMAP012").ConfigureAwait(false);
+        await Assert.That(hasFix).IsFalse();
+    }
+
+    [Test]
+    public async Task FMAP012_Static_Fix_Not_Offered_For_Override()
+    {
+        // "static override" некомпилируем (CS0112/CS0534) — фикс не должен предлагаться.
+        var source = """
+            using FusionMapper;
+
+            public class ConversionsBase
+            {
+                public virtual long Map(decimal value) => (long)value;
+            }
+
+            public class Conversions : ConversionsBase
+            {
+                [FusionMapperConversion]
+                public override long Map(decimal value) => (long)value;
+            }
+            """;
+
+        // GetFixTitlesAsync бросает, если FMAP012 не возникла — диагностика точно есть,
+        // но static-фикс для override предлагаться не должен.
+        var titles = await CodeFixVerifier.GetFixTitlesAsync(source, "FMAP012").ConfigureAwait(false);
+        await Assert.That(titles.Any(t => t.Contains("static", StringComparison.Ordinal))).IsFalse();
+    }
+
     private const string ExplicitPathSource = """
         using FusionMapper;
 

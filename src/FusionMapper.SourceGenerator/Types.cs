@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Text;
 
 namespace FusionMapper.SourceGenerator;
 
@@ -25,12 +26,12 @@ readonly record struct DiagnosticProperty(string Key, string Value);
 
 readonly record struct GeneratorDiagnostic(
     DiagnosticDescriptor Descriptor,
-    Location? Location,
+    EquatableLocation? Location,
     EquatableArray<string> MessageArgs,
     EquatableArray<DiagnosticProperty> Properties)
 {
-    public GeneratorDiagnostic(DiagnosticDescriptor Descriptor, Location? Location, params string[] MessageArgs)
-        : this(Descriptor, Location, MessageArgs.ToImmutableArray(), default)
+    public GeneratorDiagnostic(DiagnosticDescriptor Descriptor, Location? location, params string[] MessageArgs)
+        : this(Descriptor, location is { } loc ? EquatableLocation.FromLocation(loc) : null, MessageArgs.ToImmutableArray(), ImmutableArray<DiagnosticProperty>.Empty)
     {
     }
 
@@ -45,14 +46,78 @@ readonly record struct RawCandidate(
     TypeModel? Target,
     InterceptableLocation? Interceptable,
     EquatableArray<string>? MappingCode,
-    EquatableArray<GeneratorDiagnostic> Diagnostics 
+    EquatableArray<GeneratorDiagnostic> Diagnostics,
+    EquatableArray<MappedMember> Members,
+    FailedPair? Failed
     );
 
+/// <summary>
+/// Пара, которую генератор не смог сгенерировать: в runtime-fallback режиме её соберёт
+/// runtime builder при первом вызове. Основа для opt-in eager-валидации на старте.
+/// </summary>
+readonly record struct FailedPair(CallKind Kind, TypeModel Source, TypeModel Target);
+
+/// <summary>
+/// Строка per-member таблицы mapping report: целевой член, исходный путь и способ
+/// маппинга (конверсия, коллекция, агрегат), если он не тривиален.
+/// </summary>
+readonly record struct MappedMember(string Target, string Source, string? Via);
+
 readonly record struct Mapped(
-    CallKind Kind, 
-    TypeModel Source, 
+    CallKind Kind,
+    TypeModel Source,
     TypeModel Target,
-    EquatableArray<string> Code);
+    EquatableArray<string> Code,
+    EquatableArray<MappedMember> Members);
+
+enum MappingReportFormat
+{
+    Comment,
+    Json,
+    Markdown
+}
+
+/// <summary>
+/// Value-equatable замена Roslyn Location для incremental-модели: равенство Location привязано
+/// к экземпляру SyntaxTree, поэтому любая правка файла делала бы шаг ConversionMethods Modified
+/// и пиннила старые деревья в кэше. Восстанавливается через <see cref="ToLocation"/> при репорте.
+/// </summary>
+readonly record struct EquatableLocation(string FilePath, TextSpan Span, LinePositionSpan LineSpan)
+{
+    public static EquatableLocation FromLocation(Location location)
+    {
+        var lineSpan = location.GetLineSpan();
+        return new EquatableLocation(lineSpan.Path, location.SourceSpan, lineSpan.Span);
+    }
+
+    // Реконструкция привязана к дереву компиляции: Location.Create(path, …) дал бы IsInSource=false,
+    // что ломает code fix'ы (MappingCallSite) и навигацию в IDE. tree.GetLocation сохраняет IsInSource.
+    public Location ToLocation(Compilation compilation)
+    {
+        foreach (var tree in compilation.SyntaxTrees)
+        {
+            // Span.End <= Length: деревья без пути (ParseText в тестах) имеют одинаковый FilePath "",
+            // и span из одного дерева не обязан помещаться в другое — GetLocation иначе бросает.
+            if (string.Equals(tree.FilePath, FilePath, StringComparison.Ordinal) && Span.End <= tree.Length)
+            {
+                return tree.GetLocation(Span);
+            }
+        }
+
+        return Location.Create(FilePath, Span, LineSpan);
+    }
+}
+
+/// <summary>
+/// Метод с [FusionMapperConversion] для диагностик FMAP012/FMAP013.
+/// InvalidReason != null — сигнатура невалидна, метод игнорируется сканером конверсий.
+/// </summary>
+readonly record struct ConversionMethod(
+    string MethodFullName,
+    string SourceType,
+    string TargetType,
+    string? InvalidReason,
+    EquatableLocation? Location);
 
 readonly record struct Initialized(
     CallKind Kind,
