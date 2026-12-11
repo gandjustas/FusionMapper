@@ -31,6 +31,7 @@ public static class Program
             builder.AddJsonFile(configPath, optional: false);
         var config = new MigrationConfig();
         builder.Build().Bind(config);
+        config.Validate();
         return config;
     }
 

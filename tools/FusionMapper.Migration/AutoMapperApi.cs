@@ -10,6 +10,7 @@ public sealed class AutoMapperApi
 {
     private readonly HashSet<IMethodSymbol> _fluentMethods;
     private readonly HashSet<IMethodSymbol> _memberOptionMethods;
+    private readonly HashSet<IMethodSymbol> _mapMethods;
 
     public INamedTypeSymbol Profile { get; }
     public INamedTypeSymbol? Mapper { get; }
@@ -28,7 +29,8 @@ public sealed class AutoMapperApi
         AssemblyIdentity assembly,
         Version version,
         HashSet<IMethodSymbol> fluentMethods,
-        HashSet<IMethodSymbol> memberOptionMethods)
+        HashSet<IMethodSymbol> memberOptionMethods,
+        HashSet<IMethodSymbol> mapMethods)
     {
         Profile = profile;
         Mapper = mapper;
@@ -39,6 +41,7 @@ public sealed class AutoMapperApi
         Version = version;
         _fluentMethods = fluentMethods;
         _memberOptionMethods = memberOptionMethods;
+        _mapMethods = mapMethods;
     }
 
     public static AutoMapperApi? Resolve(Compilation compilation)
@@ -69,9 +72,21 @@ public sealed class AutoMapperApi
                 memberOptions.Add(m.OriginalDefinition);
         }
 
+        var mapMethods = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+        if (mapperBase is not null)
+        {
+            foreach (var m in mapperBase.GetMembers("Map").OfType<IMethodSymbol>())
+                mapMethods.Add(m.OriginalDefinition);
+        }
+
         return new AutoMapperApi(profile, mapper, mapperBase, mappingExpression, memberConfig,
-            assembly.Identity, version, fluent, memberOptions);
+            assembly.Identity, version, fluent, memberOptions, mapMethods);
     }
+
+    // True when the method is one of IMapperBase's Map overloads (resolved by symbol, not name).
+    public bool IsMapMethod(IMethodSymbol method)
+        => _mapMethods.Contains(method.OriginalDefinition)
+           || (method.ReducedFrom is not null && _mapMethods.Contains(method.ReducedFrom.OriginalDefinition));
 
     /// <summary>True when the method is declared by the referenced AutoMapper assembly itself.</summary>
     public bool IsAutoMapperMethod(IMethodSymbol method)
