@@ -80,7 +80,7 @@ public static class MigrationRewriter
                 foreach (var inv in root.DescendantNodes().OfType<InvocationExpressionSyntax>().ToList())
                 {
                     var sym = model.GetSymbolInfo(inv).Symbol as IMethodSymbol;
-                    if (sym is null || sym.Name != "Map" || !api.IsMapperType(sym.ContainingType))
+                    if (sym is null || !api.IsMapMethod(sym))
                         continue;
                     var line = inv.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                     if (inv.Parent is ConditionalAccessExpressionSyntax)
@@ -413,7 +413,7 @@ public static class MigrationRewriter
                 foreach (var inv in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
                 {
                     var sym = model.GetSymbolInfo(inv).Symbol as IMethodSymbol;
-                    if (sym is null || sym.Name != "Map" || !api.IsMapperType(sym.ContainingType))
+                    if (sym is null || !api.IsMapMethod(sym))
                         continue;
                     if (!IsInExpressionTree(inv, model))
                         continue;

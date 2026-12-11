@@ -18,6 +18,22 @@ public sealed class MigrationConfig
     // Map().To<T>(). Off by default — projection translation must be validated against the real query provider.
     public bool MigrateProjections { get; set; }
     public List<ExtensionHandler> Extensions { get; set; } = [];
+
+    public void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(GeneratedNamespace))
+            throw new InvalidOperationException("Config: GeneratedNamespace must not be empty.");
+        if (string.IsNullOrWhiteSpace(GeneratedClassName))
+            throw new InvalidOperationException("Config: GeneratedClassName must not be empty.");
+        for (var i = 0; i < Extensions.Count; i++)
+        {
+            var ext = Extensions[i];
+            if (string.IsNullOrWhiteSpace(ext.Method))
+                throw new InvalidOperationException($"Config: extensions[{i}].Method must not be empty.");
+            if (ext.Effect == ExtensionEffect.IgnoreMembers && ext.Members.Count == 0)
+                throw new InvalidOperationException($"Config: extensions[{i}] ('{ext.Method}') uses IgnoreMembers but lists no Members.");
+        }
+    }
 }
 
 /// <summary>
