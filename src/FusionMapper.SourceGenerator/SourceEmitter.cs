@@ -762,7 +762,7 @@ static class SourceEmitter
                     public static {{target.Signature}} {{methodName}}(this in {{receiver}}<{{source.Signature}}> receiver)
                     {
             """);
-        AppendGetSource(sb, source);
+        AppendGetSource(sb, source, "GetValue");
         sb.AppendLine($$"""
                         return global::{{AssemblyName}}.Generated.{{methodName}}(source);
                     }
@@ -781,7 +781,7 @@ static class SourceEmitter
                     public static {{target.Signature}} {{methodName}}(this in {{receiver}}<{{source.Signature}}> receiver, {{target.Signature}} target)
                     {
             """);
-        AppendGetSource(sb, source);
+        AppendGetSource(sb, source, "GetValue");
         sb.AppendLine($$"""
                         return global::{{AssemblyName}}.Generated.{{methodName}}(source, target);
                     }
@@ -800,7 +800,7 @@ static class SourceEmitter
                     public static global::FusionMapper.MappingResult<{{target.Signature}}> {{methodName}}(this in {{receiver}}<{{source.Signature}}> receiver)
                     {
             """);
-        AppendGetTrySource(sb, source);
+        AppendGetSource(sb, source, "GetTryValue");
         sb.AppendLine($$"""
                         return global::{{AssemblyName}}.Generated.{{methodName}}(source);
                     }
@@ -827,29 +827,14 @@ static class SourceEmitter
 
 
 
-    private static void AppendGetSource(StringBuilder sb, TypeModel source)
+    private static void AppendGetSource(StringBuilder sb, TypeModel source, string accessorMethod)
     {
         if (source.Annotation != NullableAnnotation.NotAnnotated)
         {
             sb.AppendLine("#pragma warning disable CS8620");
         }
         Indent(sb, 3);
-        sb.AppendLine($"ref {source.Signature} source = ref SourceAccessor<{source.Signature}>.GetValue(in receiver);");
-
-        if (source.Annotation != NullableAnnotation.NotAnnotated)
-        {
-            sb.AppendLine("#pragma warning restore CS8620");
-        }
-    }
-
-    private static void AppendGetTrySource(StringBuilder sb, TypeModel source)
-    {
-        if (source.Annotation != NullableAnnotation.NotAnnotated)
-        {
-            sb.AppendLine("#pragma warning disable CS8620");
-        }
-        Indent(sb, 3);
-        sb.AppendLine($"ref {source.Signature} source = ref SourceAccessor<{source.Signature}>.GetTryValue(in receiver);");
+        sb.AppendLine($"ref {source.Signature} source = ref SourceAccessor<{source.Signature}>.{accessorMethod}(in receiver);");
 
         if (source.Annotation != NullableAnnotation.NotAnnotated)
         {

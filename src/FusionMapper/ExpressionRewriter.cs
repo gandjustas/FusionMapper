@@ -11,14 +11,14 @@ public sealed class ExpressionRewriter : ExpressionVisitor
 
     protected override Expression VisitMethodCall(MethodCallExpression node) => node switch
     {
-        _ when IsFusionSourceTo(node) => RewriteSourceTo(node),
-        _ when IsFusionProjectionTo(node) => RewriteProjectionTo(node),
-        _ when IsFusionTrySourceTo(node) => throw new MappingException(
+        _ when IsFusionTo(node, typeof(FusionSource<>)) => RewriteSourceTo(node),
+        _ when IsFusionTo(node, typeof(FusionProjection<>)) => RewriteProjectionTo(node),
+        _ when IsFusionTo(node, typeof(FusionTrySource<>)) => throw new MappingException(
             "TryMap().To<T>() is not supported inside query expression trees."),
-        _ when IsFusionMap(node) => throw new MappingException(
+        _ when IsFusionCall(node, "Map") => throw new MappingException(
             "Unsupported FusionMapper call in expression tree. " +
             "'Map()' must be immediately followed by '.To<T>()'."),
-        _ when IsFusionProject(node) => throw new MappingException(
+        _ when IsFusionCall(node, "Project") => throw new MappingException(
             "Unsupported FusionMapper call in expression tree. " +
             "'Project()' must be immediately followed by '.To<T>()'."),
         _ when node.Method.DeclaringType == typeof(FusionMapper) => throw new MappingException(
@@ -34,7 +34,7 @@ public sealed class ExpressionRewriter : ExpressionVisitor
                 "Mapping into an existing object using 'Map().To(target)' is not supported inside query expression trees.");
         }
 
-        if (UnwrapConversion(node.Object!) is MethodCallExpression mapCall && IsFusionMap(mapCall))
+        if (UnwrapConversion(node.Object!) is MethodCallExpression mapCall && IsFusionCall(mapCall, "Map"))
         {
             var sourceExpression = Visit(mapCall.Arguments[0]) ?? mapCall.Arguments[0];
             var sourceType = mapCall.Method.GetGenericArguments()[0];
@@ -56,7 +56,7 @@ public sealed class ExpressionRewriter : ExpressionVisitor
                 "Only the parameterless 'Project().To<T>()' form is supported inside query expression trees.");
         }
 
-        if (UnwrapConversion(node.Object!) is MethodCallExpression projectCall && IsFusionProject(projectCall))
+        if (UnwrapConversion(node.Object!) is MethodCallExpression projectCall && IsFusionCall(projectCall, "Project"))
         {
             var queryExpression = Visit(projectCall.Arguments[0]) ?? projectCall.Arguments[0];
             var sourceType = projectCall.Method.GetGenericArguments()[0];
@@ -119,37 +119,17 @@ public sealed class ExpressionRewriter : ExpressionVisitor
             Expression.Quote(lambda));
     }
 
-    private static bool IsFusionSourceTo(MethodCallExpression node) =>
+    private static bool IsFusionTo(MethodCallExpression node, Type fusionSourceType) =>
         node.Object is not null &&
         node.Method.Name == "To" &&
         node.Method.DeclaringType is { IsGenericType: true } declaringType &&
-        declaringType.GetGenericTypeDefinition() == typeof(FusionSource<>);
+        declaringType.GetGenericTypeDefinition() == fusionSourceType;
 
-    private static bool IsFusionProjectionTo(MethodCallExpression node) =>
-        node.Object is not null &&
-        node.Method.Name == "To" &&
-        node.Method.DeclaringType is { IsGenericType: true } declaringType &&
-        declaringType.GetGenericTypeDefinition() == typeof(FusionProjection<>);
-
-    private static bool IsFusionTrySourceTo(MethodCallExpression node) =>
-        node.Object is not null &&
-        node.Method.Name == "To" &&
-        node.Method.DeclaringType is { IsGenericType: true } declaringType &&
-        declaringType.GetGenericTypeDefinition() == typeof(FusionTrySource<>);
-
-    private static bool IsFusionMap(MethodCallExpression node) =>
+    private static bool IsFusionCall(MethodCallExpression node, string methodName) =>
         node.Object is null &&
         node.Method.IsGenericMethod &&
         node.Method.DeclaringType == typeof(FusionMapper) &&
-        node.Method.Name == "Map" &&
-        node.Method.GetGenericArguments().Length == 1 &&
-        node.Method.GetParameters().Length == 1;
-
-    private static bool IsFusionProject(MethodCallExpression node) =>
-        node.Object is null &&
-        node.Method.IsGenericMethod &&
-        node.Method.DeclaringType == typeof(FusionMapper) &&
-        node.Method.Name == "Project" &&
+        node.Method.Name == methodName &&
         node.Method.GetGenericArguments().Length == 1 &&
         node.Method.GetParameters().Length == 1;
 

@@ -415,19 +415,15 @@ class MappingBuilder(Compilation compilation)
 
     private static bool IsKnownCollectionInterfaceSymbol(ITypeSymbol type)
     {
-        if (type is not INamedTypeSymbol named || !named.IsGenericType)
+        if (IsReadOnlyCollectionInterface(type))
         {
-            return false;
+            return true;
         }
 
-        var constructedFrom = named.ConstructedFrom.ToDisplayString();
-
-        return constructedFrom is
-            "System.Collections.Generic.IEnumerable<T>" or
-            "System.Collections.Generic.ICollection<T>" or
-            "System.Collections.Generic.IList<T>" or
-            "System.Collections.Generic.IReadOnlyCollection<T>" or
-            "System.Collections.Generic.IReadOnlyList<T>";
+        return type is INamedTypeSymbol { IsGenericType: true } named &&
+            named.ConstructedFrom.ToDisplayString() is
+                "System.Collections.Generic.ICollection<T>" or
+                "System.Collections.Generic.IList<T>";
     }
 
     private CollectionSourceShape GetCollectionSourceShape(ITypeSymbol source, ITypeSymbol sourceElement)
