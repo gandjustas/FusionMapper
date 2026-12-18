@@ -247,6 +247,69 @@ static class SourceEmitter
             [global::System.CodeDom.Compiler.GeneratedCodeAttribute("{{AssemblyName}}", "{{AssemblyVersion}}")]
             static class Generated
             {
+            """);
+
+        // The member-binding overload of Expression.New requires metadata.
+        // Keep it out of applications that only use the NativeAOT mapping path.
+        if (input.Any(m => m.Kind == CallKind.ProjectionTo &&
+            m.Code.AsImmutableArray()[0].StartsWith("BindRecord<", StringComparison.Ordinal)))
+        {
+            sb.AppendLine("""
+                private static global::System.Reflection.MemberInfo RecordMember<T, TValue>(
+                    global::System.Linq.Expressions.Expression<global::System.Func<T, TValue>> member) =>
+                    ((global::System.Linq.Expressions.MemberExpression)member.Body).Member;
+
+                private static global::System.Linq.Expressions.Expression<global::System.Func<TSource, TTarget>> BindRecord<TSource, TTarget>(
+                    global::System.Linq.Expressions.Expression<global::System.Func<TSource, TTarget>> projection,
+                    params global::System.Reflection.MemberInfo[] members)
+                {
+                    var creation = (global::System.Linq.Expressions.NewExpression)projection.Body;
+                    var bound = global::System.Linq.Expressions.Expression.New(creation.Constructor!, creation.Arguments, members);
+                    return projection.Update(bound, projection.Parameters);
+                }
+            """);
+        }
+
+        sb.AppendLine($$"""
+                // Read a deferred view completely before mutating its possible backing list.
+                internal static void ReplaceList<T>(global::System.Collections.Generic.IEnumerable<T> source, global::System.Collections.Generic.List<T> target)
+                {
+                    if (global::System.Object.ReferenceEquals(source, target)) return;
+                    if (source.GetType() == typeof(global::System.Collections.Generic.List<T>) || source is T[])
+                    {
+                        target.Clear();
+                        target.AddRange(source);
+                        return;
+                    }
+
+                    var pool = global::System.Buffers.ArrayPool<T>.Shared;
+                    var clear = global::System.Runtime.CompilerServices.RuntimeHelpers.IsReferenceOrContainsReferences<T>();
+                    var buffer = pool.Rent(global::System.Math.Clamp(target.Count, 16, 4096));
+                    var count = 0;
+                    try
+                    {
+                        foreach (var item in source)
+                        {
+                            if (count == buffer.Length)
+                            {
+                                var larger = pool.Rent(checked(count * 2));
+                                global::System.Array.Copy(buffer, larger, count);
+                                pool.Return(buffer, clear);
+                                buffer = larger;
+                            }
+                            buffer[count++] = item;
+                        }
+
+                        global::System.Runtime.InteropServices.CollectionsMarshal.SetCount(target, count);
+                        new global::System.ReadOnlySpan<T>(buffer, 0, count).CopyTo(
+                            global::System.Runtime.InteropServices.CollectionsMarshal.AsSpan(target));
+                    }
+                    finally
+                    {
+                        pool.Return(buffer, clear);
+                    }
+                }
+
                 [global::System.CodeDom.Compiler.GeneratedCodeAttribute("{{AssemblyName}}", "{{AssemblyVersion}}")]
                 [global::System.Diagnostics.DebuggerStepThroughAttribute]
                 internal static TEnum ParseEnum<TEnum>(string value) where TEnum : struct, global::System.Enum
@@ -506,7 +569,6 @@ static class SourceEmitter
                 [global::System.Runtime.CompilerServices.ModuleInitializer]
                 internal static void Initialize()
                 {
-                    var cache = GetCache(null!);
             """);
 
         EmitInitializer(sb, candidates, dotnetVersion);
@@ -635,7 +697,7 @@ static class SourceEmitter
         {
             var methodName = $"global::{AssemblyName}.Generated." + GetMethodName(source, target, kind);
             Indent(sb, 2);
-            sb.AppendLine($"cache.TryAdd((typeof({source.Runtime}), typeof({target.Runtime})),{methodName});");
+            sb.AppendLine($"GetCache(null!).TryAdd((typeof({source.Runtime}), typeof({target.Runtime})),{methodName});");
         }
         sb.AppendLine();
 

@@ -44,6 +44,7 @@ public static class MapsterConfig
 [Riok.Mapperly.Abstractions.Mapper]
 public partial class MapperlyMapper
 {
+    public partial IQueryable<SimpleDestination> Project(IQueryable<SimpleSource> source);
     public partial SimpleDestination Map(SimpleSource source);
     public partial void Map(SimpleSource source, SimpleDestination destination);
     public partial NestedDestination Map(NestedSource source);

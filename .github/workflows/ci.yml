@@ -136,6 +136,31 @@ jobs:
           dotnet build "$smoke/ReportSmoke.csproj" -c Release
           grep -q '## Generated pairs: 0' "$report"
 
+  postgres:
+    name: EF Core projections (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: fusionmapper_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Execute SQL projections
+        env:
+          FUSIONMAPPER_TEST_POSTGRES: "Host=127.0.0.1;Port=${{ job.services.postgres.ports[5432] }};Database=postgres;Username=postgres;Password=fusionmapper_test"
+        run: dotnet test --project tests/FusionMapper.EFCore.Tests -c Release --output Detailed
+
   test:
     name: Tests (${{ matrix.os }}, interceptors ${{ matrix.interceptors == 'true' && 'on' || 'off' }})
     runs-on: ${{ matrix.os }}
@@ -164,6 +189,7 @@ jobs:
         if: matrix.interceptors == 'true'
         run: |
           dotnet test tests/FusionMapper.Tests/FusionMapper.Tests.csproj -c Release
+          dotnet test --project tests/FusionMapper.EFCore.Tests -c Release
           dotnet test tests/FusionMapper.SourceGenerator.Tests/FusionMapper.SourceGenerator.Tests.csproj -c Release
           dotnet test tests/FusionMapper.Migration.Tests/FusionMapper.Migration.Tests.csproj -c Release
 
@@ -223,6 +249,8 @@ jobs:
           grep -q 'analyzers/dotnet/cs/FusionMapper.CodeFixes.dll' package-contents.txt
           grep -q 'build/FusionMapper.props' package-contents.txt
           grep -q 'build/FusionMapper.targets' package-contents.txt
+          grep -q 'build/FusionMapper.EFCore.targets' package-contents.txt
+          grep -q 'tools/net11.0/FusionMapper.EFCore.Build.dll' package-contents.txt
 
       # Упакованный readme обязан нести абсолютные GitHub-ссылки: repo-relative docs/*.md
       # дают 404 на nuget.org. Сам dotnet pack требует лишь существования файла.
@@ -244,6 +272,8 @@ jobs:
         include:
           - os: ubuntu-latest
             rid: linux-x64
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
           - os: windows-latest
             rid: win-x64
     steps:
@@ -270,5 +300,18 @@ jobs:
         shell: bash
         run: |
           bin="samples/FusionMapper.AotSmoke/bin/Release/net10.0/${{ matrix.rid }}/publish/FusionMapper.AotSmoke"
+          if [ "${{ runner.os }}" = "Windows" ]; then bin="$bin.exe"; fi
+          "$bin"
+
+      - name: Publish and run EF Core NativeAOT smoke
+        shell: bash
+        run: |
+          set -eo pipefail
+          dotnet publish samples/FusionMapper.EFCore.AotSmoke -c Release -r ${{ matrix.rid }} -o artifacts/ef-native 2>&1 | tee ef-native.log
+          if grep -E 'warning IL[0-9]+: FusionMapper\.(MappingBuilder|ExpressionRewriter|FusionMapper)' ef-native.log; then
+            echo "Unexpected runtime mapper dependency in native query"
+            exit 1
+          fi
+          bin="artifacts/ef-native/FusionMapper.EFCore.AotSmoke"
           if [ "${{ runner.os }}" = "Windows" ]; then bin="$bin.exe"; fi
           "$bin"

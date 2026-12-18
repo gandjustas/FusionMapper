@@ -66,6 +66,7 @@ internal sealed record DictionaryMapping : Mapping
     /// точное предвыделение без роста.
     /// </summary>
     public required bool UseCapacityConstructor { get; init; }
+    public required bool IsStandardDictionary { get; init; }
 }
 
 internal enum AggregateKind
@@ -144,6 +145,7 @@ internal sealed record ObjectMapping : Mapping
 
 readonly record struct SelectedConstructor
 {
+    public bool IsPositionalRecord { get; init; }
     public required ImmutableArray<ConstructorArgument> Arguments { get; init; }
     public required ImmutableHashSet<string> AssignedMemberNames { get; init; }
 }
@@ -241,6 +243,7 @@ internal enum CollectionSourceShape
 readonly record struct CollectionPlan
 {
     public required bool IsArray { get; init; }
+    public required bool IsGenericList { get; init; }
 
     public required CollectionCreationKind MethodBodyCreation { get; init; }
     public required CollectionCreationKind ExpressionTreeCreation { get; init; }

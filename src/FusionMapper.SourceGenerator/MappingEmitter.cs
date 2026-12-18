@@ -193,28 +193,21 @@ internal static class MappingEmitter
 
                 case MemberMutationKind.Assign:
                     {
-                        var sourceAccess = BuildAccessExpression(sourceExpression, member.Source);
-                        var mappedValue = EmitValue(member.Value, sourceAccess, EmitContext.MethodBody);
-
                         if (member.Value.SourceType.CanBeNullRuntime &&
                             member.Value.TargetType.IsValueType &&
                             !member.Value.TargetType.IsNullableValue)
                         {
-                            var guard = $"{sourceAccess} != null";
-                            guard = WrapIntermediateNullChecks(
-                                sourceExpression,
-                                member.Source,
-                                "false",
-                                guard);
-
-                            yield return $"if ({guard})";
+                            var access = BuildAccessExpression(sourceExpression, member.Source, nullConditional: true);
+                            var mappedValue = EmitValue(member.Value, "__value", EmitContext.MethodBody);
                             yield return "{";
-                            yield return $"    {targetExpression}.{member.TargetMemberName} = {mappedValue};";
+                            yield return $"    var __value = {access};";
+                            yield return $"    if (__value != null) {targetExpression}.{member.TargetMemberName} = {mappedValue};";
                             yield return "}";
                         }
                         else
                         {
-                            yield return $"{targetExpression}.{member.TargetMemberName} = {mappedValue};";
+                            var value = EmitMemberBinding(member, sourceExpression, EmitContext.MethodBody);
+                            yield return $"{targetExpression}.{member.TargetMemberName} = {value};";
                         }
 
                         continue;
@@ -393,7 +386,7 @@ internal static class MappingEmitter
         }
 
         // Материализация до Clear: сбой на элементе не должен оставить цель частично очищенной.
-        yield return $"var __mappedItems = {EmitDictionaryCreation(mapping, sourceExpression)};";
+        yield return $"var __mappedItems = {EmitDictionaryCreation(mapping, sourceExpression, destination: targetExpression)};";
         yield return $"{targetExpression}.Clear();";
         yield return "foreach (var __mappedItem in __mappedItems)";
         yield return "{";
@@ -404,7 +397,8 @@ internal static class MappingEmitter
     private static string EmitDictionaryCreation(
         DictionaryMapping mapping,
         string sourceExpression,
-        EmitContext context = EmitContext.MethodBody)
+        EmitContext context = EmitContext.MethodBody,
+        string? destination = null)
     {
         if (!mapping.IsMaterializable)
         {
@@ -425,19 +419,29 @@ internal static class MappingEmitter
         var sourceParam = context == EmitContext.PathAware ? $"__dict_{scope}" : "__source";
         var resultLocal = context == EmitContext.PathAware ? $"__dictResult_{scope}" : "__result";
 
-        var newDictionary = mapping.UseCapacityConstructor
-            ? $"new {mapping.MaterializedType.Runtime}({sourceParam}.Count)"
-            : $"new {mapping.MaterializedType.Runtime}()";
+        var capacity = mapping.UseCapacityConstructor ? $"{sourceParam}.Count" : "";
+        var extraType = "";
+        var extraParam = "";
+        var extraArg = "";
+        if (destination is not null && mapping.IsStandardDictionary)
+        {
+            // Validate collisions with the destination's equality rules before clearing it.
+            var type = mapping.MaterializedType.Runtime;
+            extraType = $", {mapping.TargetType.Runtime}";
+            extraParam = ", __destination";
+            extraArg = $", {destination}";
+            capacity = $"{(capacity.Length == 0 ? "0" : capacity)}, (__destination as {type})?.Comparer";
+        }
 
         return
-            $"((global::System.Func<{mapping.SourceType.Runtime}, {mapping.TargetType.Runtime}>)(static ({sourceParam}) => {{ " +
-            $"var {resultLocal} = {newDictionary}; " +
+            $"((global::System.Func<{mapping.SourceType.Runtime}{extraType}, {mapping.TargetType.Runtime}>)(static ({sourceParam}{extraParam}) => {{ " +
+            $"var {resultLocal} = new {mapping.MaterializedType.Runtime}({capacity}); " +
             $"foreach (var {entryParam} in {sourceParam}) {{ " +
             $"try {{ {resultLocal}.Add({keyMapping}, {valueMapping}); }} " +
             $"catch (global::System.Exception __ex) {{ throw Generated.DictionaryElementError({entryParam}.Key, __ex); }} " +
             $"}} " +
             $"return {resultLocal}; " +
-            $"}}))({sourceExpression})";
+            $"}}))({sourceExpression}{extraArg})";
     }
 
     private static IEnumerable<string> EmitCollectionMutationStatements(
@@ -452,18 +456,29 @@ internal static class MappingEmitter
 
         if (IsIdentityCollectionMapping(mapping) && mapping.TargetType.IsReference)
         {
+            var element = mapping.ElementTypeName.Runtime;
+            if (mapping.Plan.IsGenericList)
+            {
+                yield return $"Generated.ReplaceList({sourceExpression}, {targetExpression});";
+                yield break;
+            }
+
             yield return $"var __sourceItems = {sourceExpression};";
             yield return $"if (!global::System.Object.ReferenceEquals({targetExpression}, __sourceItems))";
             yield return "{";
+            // A view or iterator can depend on the very list we are about to clear.
+            yield return $"    global::System.Collections.Generic.IEnumerable<{mapping.ElementTypeName.Signature}> __snapshot = __sourceItems;";
+            yield return $"    if (__snapshot.GetType() != typeof(global::System.Collections.Generic.List<{element}>) && __snapshot is not {element}[])";
+            yield return "        __snapshot = global::System.Linq.Enumerable.ToList(__snapshot);";
             yield return $"    {targetExpression}.Clear();";
 
             if (mapping.Plan.Mutation == CollectionMutationKind.ClearAddRange)
             {
-                yield return $"    {targetExpression}.AddRange(__sourceItems);";
+                yield return $"    {targetExpression}.AddRange(__snapshot);";
             }
             else
             {
-                yield return "    foreach (var __item in __sourceItems)";
+                yield return "    foreach (var __item in __snapshot)";
                 yield return "    {";
                 yield return $"        {targetExpression}.Add(__item);";
                 yield return "    }";
@@ -510,9 +525,20 @@ internal static class MappingEmitter
     // ------------------------------------------------------------------
     // Expression lambda: ProjectionTo
     // ------------------------------------------------------------------
-    private static string EmitExpressionLambda(Mapping mapping)
+    internal static string EmitExpressionLambda(Mapping mapping, bool inline = false)
     {
         var body = EmitCore(mapping, "source", EmitContext.ExpressionTree);
+
+        if (!inline && mapping is ObjectMapping { Constructor.IsPositionalRecord: true } record &&
+            !record.CreationMembers.Any() && !mapping.SourceType.IsNullableByNullability)
+        {
+            // C# only populates NewExpression.Members for anonymous types. EF needs
+            // the same association to translate predicates on positional records.
+            var target = mapping.TargetType.Signature;
+            var members = record.Constructor.Arguments.Select(p =>
+                $"RecordMember(static ({target} value) => value.@{p.ParameterName})");
+            return $"BindRecord<{mapping.SourceType.Signature}, {target}>(static source => {body}, {string.Join(", ", members)})";
+        }
 
         if (mapping.SourceType.IsNullableByNullability && !IsNullableValueToNonNullableValue(mapping))
         {
@@ -705,9 +731,7 @@ internal static class MappingEmitter
         string localName,
         bool requiresNullGuard)
     {
-        var access = BuildAccessExpression(sourceParam, path);
-        var mapped = EmitValue(value, access, EmitContext.PathAware);
-        var wrapped = WrapIntermediateNullChecks(sourceParam, path, localType, mapped);
+        var wrapped = EmitPathValue(sourceParam, path, value, localType, EmitContext.PathAware);
 
         if (requiresNullGuard)
         {
@@ -738,18 +762,7 @@ internal static class MappingEmitter
                 "Non-default constructor argument must have both source path and value mapping.");
         }
 
-        var accessExpression = BuildAccessExpression(rootExpression, parameter.Source.Value);
-
-        var mappedValue = EmitValue(
-            parameter.Value,
-            accessExpression,
-            context);
-
-        return WrapIntermediateNullChecks(
-            rootExpression,
-            parameter.Source.Value,
-            parameter.ParameterType,
-            mappedValue);
+        return EmitPathValue(rootExpression, parameter.Source.Value, parameter.Value, parameter.ParameterType, context);
     }
 
     private static string EmitMemberBinding(
@@ -757,18 +770,7 @@ internal static class MappingEmitter
         string rootExpression,
         EmitContext context)
     {
-        var accessExpression = BuildAccessExpression(rootExpression, binding.Source);
-
-        var mappedValue = EmitValue(
-            binding.Value,
-            accessExpression,
-            context);
-
-        var wrapped = WrapIntermediateNullChecks(
-            rootExpression,
-            binding.Source,
-            binding.Value.TargetType,
-            mappedValue);
+        var wrapped = EmitPathValue(rootExpression, binding.Source, binding.Value, binding.Value.TargetType, context);
 
         if (binding.RequiresNullGuard && context == EmitContext.MethodBody)
         {
@@ -778,6 +780,42 @@ internal static class MappingEmitter
         }
 
         return wrapped;
+    }
+
+    private static string EmitPathValue(
+        string root, SourcePath path, Mapping mapping, TypeModel target, EmitContext context)
+    {
+        if (context == EmitContext.ExpressionTree)
+        {
+            var mapped = EmitValue(mapping, BuildAccessExpression(root, path), context);
+            return WrapIntermediateNullChecks(root, path, target, mapped);
+        }
+
+        return EmitSegment(root, 0);
+
+        string EmitSegment(string access, int start)
+        {
+            for (var i = start; i < path.Segments.Length; i++)
+            {
+                var segment = path.Segments[i];
+                access += "." + segment.MemberName;
+                if (i == path.Segments.Length - 1 || !segment.Type.IsNullableByNullability)
+                {
+                    continue;
+                }
+
+                // A switch arm scopes the temporary to this binding, even in an initializer.
+                var local = "__path" + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                while (root.IndexOf(local, StringComparison.Ordinal) >= 0)
+                {
+                    local += "_";
+                }
+                var body = EmitSegment(local, i + 1);
+                return $"({access} switch {{ null => {DefaultLiteral(target)}, var {local} => {body} }})";
+            }
+
+            return EmitValue(mapping, access, context);
+        }
     }
 
     private static string EmitValue(
@@ -1267,23 +1305,9 @@ internal static class MappingEmitter
     AggregateProjection projection,
     EmitContext context)
     {
-        var accessExpression = projection.Path is null
-            ? "__item"
-            : BuildAccessExpression("__item", projection.Path.Value);
-
-        var body = EmitValue(
-            projection.Mapping,
-            accessExpression,
-            context);
-
-        if (projection.Path is { } path)
-        {
-            body = WrapIntermediateNullChecks(
-                "__item",
-                path,
-                projection.Mapping.TargetType,
-                body);
-        }
+        var body = projection.Path is { } path
+            ? EmitPathValue("__item", path, projection.Mapping, projection.Mapping.TargetType, context)
+            : EmitValue(projection.Mapping, "__item", context);
 
         if (body == "__item")
         {
@@ -1304,13 +1328,15 @@ internal static class MappingEmitter
     // ------------------------------------------------------------------
     // Source path helpers
     // ------------------------------------------------------------------
-    private static string BuildAccessExpression(string rootExpression, SourcePath path)
+    private static string BuildAccessExpression(string rootExpression, SourcePath path, bool nullConditional = false)
     {
         var sb = new StringBuilder(rootExpression);
 
+        var checkOwner = false;
         foreach (var segment in path.Segments)
         {
-            sb.Append('.').Append(segment.MemberName);
+            sb.Append(checkOwner ? "?." : ".").Append(segment.MemberName);
+            checkOwner = nullConditional && segment.Type.IsNullableByNullability;
         }
 
         return sb.ToString();

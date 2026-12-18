@@ -39,7 +39,7 @@ It reports pair counts, detected AutoMapper versions, and a flag histogram, and 
   "generatedNamespace": "FusionMapper.Migration.Generated",
   "generatedClassName": "FusionConversions",
   "conversionFileName": "FusionConversions.g.cs",
-  "fusionMapperPackageVersion": "1.2.0",
+  "fusionMapperPackageVersion": "1.3.0",
   "suppressUnmappedWarnings": true,
   "extensions": [                         // repo-specific AutoMapper extension methods
     { "method": "ForAllOtherMembers", "effect": "Whitelist" },

@@ -9,6 +9,12 @@
 
 Zero-configuration, high-performance object mapper for .NET. Convention-based like AutoMapper, with compile-time code generation via Source Generators and C# Interceptors — no runtime reflection on the interceptor path.
 
+**New in 1.3** — use `db.Orders.Project().To<Receipt>().ToList()` directly in an
+EF Core 11 NativeAOT application. Enable `FusionMapperPrecompileQueries` in the application
+project and configure EF query precompilation as shown in the
+[NativeAOT guide](docs/projections.md#nativeaot-with-ef-core). Normal JIT applications
+need no extra build settings.
+
 ## Installation
 
 ```bash

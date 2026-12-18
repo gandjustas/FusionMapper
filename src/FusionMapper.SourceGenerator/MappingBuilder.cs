@@ -396,10 +396,8 @@ class MappingBuilder(Compilation compilation)
             hasAdd &&
             HasPublicInstanceMethod(target, "Clear", parameterCount: 0);
 
-        var useCapacityConstructor =
-            materialized is not null &&
-            HasCountProperty(source) &&
-            materialized.ConstructedFrom.ToDisplayString() == "System.Collections.Generic.Dictionary<TKey, TValue>";
+        var isStandardDictionary = materialized?.ConstructedFrom.ToDisplayString() ==
+            "System.Collections.Generic.Dictionary<TKey, TValue>";
 
         return new DictionaryMapping
         {
@@ -410,7 +408,8 @@ class MappingBuilder(Compilation compilation)
             MaterializedType = typeModelCache.GetOrAdd(materialized ?? (INamedTypeSymbol)target, TypeModel.Create),
             IsMaterializable = materialized is not null,
             SupportsMutation = supportsMutation,
-            UseCapacityConstructor = useCapacityConstructor
+            IsStandardDictionary = isStandardDictionary,
+            UseCapacityConstructor = isStandardDictionary && HasCountProperty(source)
         };
     }
 
@@ -819,6 +818,13 @@ class MappingBuilder(Compilation compilation)
 
         result = new SelectedConstructor
         {
+            IsPositionalRecord = constructor.ContainingType.IsRecord && constructor.Parameters.Length > 0 &&
+                constructor.Parameters.All(p => constructor.ContainingType.GetMembers(p.Name)
+                    .OfType<IPropertySymbol>().Any(property =>
+                        property.GetMethod?.DeclaredAccessibility == Accessibility.Public &&
+                        SymbolEqualityComparer.Default.Equals(property.Type, p.Type) &&
+                        property.DeclaringSyntaxReferences.Any(r =>
+                            r.GetSyntax() is Microsoft.CodeAnalysis.CSharp.Syntax.ParameterSyntax))),
             Arguments = arguments.ToImmutable(),
             AssignedMemberNames = assignedNames.ToImmutable()
         };
@@ -993,6 +999,7 @@ class MappingBuilder(Compilation compilation)
         return new CollectionPlan
         {
             IsArray = isArray,
+            IsGenericList = isGenericList,
             Mutation = mutation,
             MethodBodyCreation = methodBodyCreation,
             ExpressionTreeCreation = expressionTreeCreation

@@ -75,7 +75,30 @@ var orderUpdateHandWritten = AllocationGate.MeasureBytes(
     iterations);
 Check("update-in-place with collection", orderUpdate, orderUpdateHandWritten);
 
-Console.WriteLine("AOT smoke: all allocation budgets hold.");
+var destination = new SnapshotTarget();
+var snapshot = new SnapshotSource { Items = destination.Items.Where(i => i > 1) };
+snapshot.Map().To(destination);
+if (!destination.Items.SequenceEqual([2, 3]) || destination.CustomerAge != 36 || snapshot.Reads != 1)
+{
+    throw new InvalidOperationException("Deferred list or nullable path failed under AOT.");
+}
+
+snapshot.Entries.Add("a", 1);
+snapshot.Entries.Add("A", 2);
+try
+{
+    snapshot.Map().To(destination);
+    throw new InvalidOperationException("Expected a key collision under AOT.");
+}
+catch (MappingException ex) when (ex.InnerException is ArgumentException)
+{
+    if (destination.Entries.Count != 1 || destination.Entries["OLD"] != 3)
+    {
+        throw new InvalidOperationException("Key collision corrupted the destination under AOT.", ex);
+    }
+}
+
+Console.WriteLine("AOT smoke: all allocation budgets and mutation checks hold.");
 
 static void Check(string label, long actual, long budget)
 {
@@ -101,6 +124,21 @@ static List<LineTarget> MapLines(List<LineSource> lines)
 
 namespace FusionMapper.AotSmoke
 {
+    public sealed class SnapshotSource
+    {
+        public required IEnumerable<int> Items { get; init; }
+        public int Reads { get; private set; }
+        public PersonSource? Customer => ++Reads == 1 ? new PersonSource { Age = 36 } : null;
+        public Dictionary<string, int> Entries { get; } = new(StringComparer.Ordinal) { ["old"] = 3 };
+    }
+
+    public sealed class SnapshotTarget
+    {
+        public List<int> Items { get; } = [1, 2, 3];
+        public int? CustomerAge { get; set; }
+        public Dictionary<string, int> Entries { get; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
     public sealed class PersonSource
     {
         public string Name { get; set; } = string.Empty;

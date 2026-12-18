@@ -8,6 +8,47 @@ namespace FusionMapper;
 
 static class MappingBuilder
 {
+    public static LambdaExpression BuildProjectionLambda(Type sourceType, Type targetType)
+    {
+        var projection = BuildCreationLambda(sourceType, targetType);
+        var body = projection.Body is ConditionalExpression { IfTrue: DefaultExpression } guard
+            ? guard.IfFalse
+            : projection.Body;
+
+        // EF can substitute an access to a positional property only when the
+        // constructor expression carries the corresponding member metadata.
+        if (body is not MemberInitExpression { Bindings.Count: 0, NewExpression: var creation } ||
+            creation.Arguments.Count == 0 ||
+            targetType.GetMethod("PrintMembers", BindingFlags.Instance | BindingFlags.NonPublic,
+                [typeof(System.Text.StringBuilder)])?.IsDefined(typeof(CompilerGeneratedAttribute)) != true)
+        {
+            return projection;
+        }
+
+        var parameters = creation.Constructor!.GetParameters();
+        var members = new MemberInfo[parameters.Length];
+        for (var i = 0; i < parameters.Length; i++)
+        {
+            var parameter = parameters[i];
+            if (parameter.Name is null || targetType.GetProperty(parameter.Name) is not { } property ||
+                property.PropertyType != parameter.ParameterType ||
+                property.GetMethod?.IsDefined(typeof(CompilerGeneratedAttribute)) != true)
+            {
+                return projection;
+            }
+
+            members[i] = property;
+        }
+
+        Expression bound = Expression.New(creation.Constructor, creation.Arguments, members);
+        if (projection.Body is ConditionalExpression conditional)
+        {
+            bound = conditional.Update(conditional.Test, conditional.IfTrue, bound);
+        }
+
+        return Expression.Lambda(bound, projection.Parameters);
+    }
+
     public static LambdaExpression BuildCreationLambda(Type sourceType, Type targetType, bool withPaths = false)
     {
         var sourceParam = Expression.Parameter(sourceType, "source");
@@ -1889,7 +1930,8 @@ static class MappingBuilder
         Type targetKey,
         Type targetValue,
         Type targetType,
-        MappingPath path)
+        MappingPath path,
+        Expression? destination = null)
     {
         var dictionaryOfT = typeof(Dictionary<,>).MakeGenericType(targetKey, targetValue);
 
@@ -1970,9 +2012,20 @@ static class MappingBuilder
                 Expression.Break(breakLabel)),
             breakLabel);
 
+        var createDictionary = Expression.New(dictType);
+        if (destination is not null)
+        {
+            var comparerType = typeof(IEqualityComparer<>).MakeGenericType(targetKey);
+            var comparer = Expression.Condition(
+                Expression.TypeIs(destination, dictionaryOfT),
+                Expression.Property(Expression.Convert(destination, dictionaryOfT), "Comparer"),
+                Expression.Default(comparerType));
+            createDictionary = Expression.New(dictionaryOfT.GetConstructor([comparerType])!, comparer);
+        }
+
         List<Expression> body =
         [
-            Expression.Assign(dictVar, Expression.New(dictType)),
+            Expression.Assign(dictVar, createDictionary),
             Expression.Assign(enumeratorVar, Expression.Call(Expression.Convert(sourceExpr, enumerableType), getEnumeratorMethod)),
             Expression.TryFinally(loop, Expression.Call(enumeratorVar, EnumeratorDisposeMethod)),
             dictVar
@@ -2003,7 +2056,7 @@ static class MappingBuilder
 
         var dictType = typeof(Dictionary<,>).MakeGenericType(targetKey, targetValue);
 
-        if (BuildDictionaryMapping(source, sourceKey, sourceValue, targetKey, targetValue, dictType, path) is not { } creation)
+        if (BuildDictionaryMapping(source, sourceKey, sourceValue, targetKey, targetValue, dictType, path, target) is not { } creation)
         {
             return null;
         }

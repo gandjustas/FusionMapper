@@ -107,7 +107,9 @@ materialization at compile time:
   sources — the fast `Map` path is left untouched.
 
 Mapping into an existing object **clears and refills** the collection in place, preserving the
-reference. Element failures are wrapped with a full path (`Items[3].Color`) — see [TryMap](trymap.md).
+reference. The mapper reads the input before clearing the destination, so even a deferred
+sequence over the destination can be used as the source. Element failures are wrapped
+with a full path (`Items[3].Color`) — see [TryMap](trymap.md).
 
 ## Dictionaries
 
@@ -121,8 +123,9 @@ var dto = entity.Map().To<OrderDto>();   // Dictionary<string, Line> → Diction
 - Interface targets are materialized as `Dictionary<K,V>`; concrete targets (e.g. `SortedDictionary<K,V>`)
   need a public parameterless constructor and a public `Add(key, value)`.
 - When the source has `Count` and the target is `Dictionary<K,V>`, capacity is pre-allocated.
-- Mapping into an existing dictionary **clears and refills** it in place (materialized before `Clear`,
-  so a failure never leaves the target half-empty). Read-only targets are left untouched.
+- In-place updates stage the entries before clearing the destination. For a standard
+  `Dictionary<K,V>`, staging uses the destination comparer. If two converted keys collide,
+  the original entries survive. Custom dictionaries may still throw during insertion.
 - Element failures are wrapped with a keyed path (`Items[bad].City`) — see [TryMap](trymap.md).
 - Dictionary mapping cannot be translated to SQL: `Project().To<T>()` with dictionaries is a
   compile-time error (FMAP001).

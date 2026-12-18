@@ -1,4 +1,6 @@
 <Project InitialTargets="FusionMapper_Interceptors">
+  <Import Project="FusionMapper.EFCore.targets" Condition="'$(FusionMapperPrecompileQueries)' == 'true'" />
+
   <Target Name="FusionMapper_Interceptors">
     <PropertyGroup Condition="'$(EnableFusionMapperInterceptor)' != 'false'">
       <InterceptorsNamespaces>$(InterceptorsNamespaces);FusionMapper.SourceGenerator</InterceptorsNamespaces>

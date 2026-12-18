@@ -1,0 +1,34 @@
+<Project>
+
+  <PropertyGroup>
+    <_FMTool>$(MSBuildThisFileDirectory)../tools/net11.0/FusionMapper.EFCore.Build.dll</_FMTool>
+    <_FMTool Condition="Exists('$(MSBuildThisFileDirectory)FusionMapper.EFCore.Build.csproj')">$(MSBuildThisFileDirectory)bin/tool/$(Configuration)/net11.0/FusionMapper.EFCore.Build.dll</_FMTool>
+    <_FMDir>$(BaseIntermediateOutputPath)FusionMapperQueries/$(TargetFramework)</_FMDir>
+  </PropertyGroup>
+
+  <Target Name="FusionMapperPrepareQueries" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MakeDir Directories="$(_FMDir)" />
+    <WriteLinesToFile File="$(_FMDir)/sources" Lines="@(Compile)" Overwrite="true" />
+    <WriteLinesToFile File="$(_FMDir)/references" Lines="@(ReferencePathWithRefAssemblies)" Overwrite="true" />
+    <WriteLinesToFile File="$(_FMDir)/defines" Lines="$(DefineConstants)" Overwrite="true" />
+    <Exec Command="dotnet &quot;$(_FMTool)&quot; &quot;$(_FMDir)&quot; &quot;$(RoslynTargetsPath)/bincore&quot;" />
+  </Target>
+
+  <Target Name="FusionMapperLowerProjections" BeforeTargets="CoreCompile" DependsOnTargets="FusionMapperPrepareQueries"
+          Condition="Exists('$(_FMDir)/originals') Or '$(DesignTimeBuild)' != 'true'">
+    <ReadLinesFromFile File="$(_FMDir)/originals">
+      <Output TaskParameter="Lines" ItemName="_FMOriginal" />
+    </ReadLinesFromFile>
+    <ReadLinesFromFile File="$(_FMDir)/replacements">
+      <Output TaskParameter="Lines" ItemName="_FMReplacement" />
+    </ReadLinesFromFile>
+    <ItemGroup Label="Replace projection call sites">
+      <Compile Remove="@(_FMOriginal)" />
+      <Compile Include="@(_FMReplacement)" />
+    </ItemGroup>
+    <ItemGroup>
+      <FileWrites Include="@(_FMReplacement)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

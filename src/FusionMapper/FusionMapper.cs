@@ -50,7 +50,16 @@ public class FusionMapper<TSource, TTarget>
         ArgumentNullException.ThrowIfNull(source);
         var rewrittenSource = ExpressionRewriter.Rewrite(source);
         EnsureProjectorCompiled();
-        return rewrittenSource.Select(projector!);
+        var selector = projector!;
+        // Keep the root null guard for LINQ to Objects. A remote provider needs
+        // the constructor at the root to resolve subsequent member accesses.
+        if (rewrittenSource.Provider is not EnumerableQuery &&
+            selector.Body is ConditionalExpression { IfTrue: DefaultExpression, IfFalse: NewExpression { Members: not null } bound })
+        {
+            selector = selector.Update(bound, selector.Parameters);
+        }
+
+        return rewrittenSource.Select(selector);
     }
 
     public static MappingResult<TTarget> TryMap(TSource source)
@@ -77,7 +86,12 @@ public class FusionMapper<TSource, TTarget>
     /// </summary>
     public static void EnsureMapCompiled()
     {
-        creator ??= (Func<TSource, TTarget>)MappingBuilder.BuildCreationLambda(typeof(TSource), typeof(TTarget)).Compile();
+        if (Volatile.Read(ref creator) is not null) return;
+        lock (Compilation.Gate)
+        {
+            creator ??= (Func<TSource, TTarget>)Compilation.Compile(
+                MappingBuilder.BuildCreationLambda(typeof(TSource), typeof(TTarget)));
+        }
     }
 
     /// <summary>
@@ -88,7 +102,12 @@ public class FusionMapper<TSource, TTarget>
     /// </summary>
     public static void EnsureAssignerCompiled()
     {
-        assigner ??= (Func<TSource, TTarget, TTarget>)MappingBuilder.BuildAssignmentFuncLambda(typeof(TSource), typeof(TTarget)).Compile();
+        if (Volatile.Read(ref assigner) is not null) return;
+        lock (Compilation.Gate)
+        {
+            assigner ??= (Func<TSource, TTarget, TTarget>)Compilation.Compile(
+                MappingBuilder.BuildAssignmentFuncLambda(typeof(TSource), typeof(TTarget)));
+        }
     }
 
     /// <summary>
@@ -97,9 +116,12 @@ public class FusionMapper<TSource, TTarget>
     /// </summary>
     public static void EnsureTryMapCompiled()
     {
-        pathAwareCreator ??= (Func<TSource, TTarget>)MappingBuilder
-            .BuildCreationLambda(typeof(TSource), typeof(TTarget), withPaths: true)
-            .Compile();
+        if (tryMapper is not null || Volatile.Read(ref pathAwareCreator) is not null) return;
+        lock (Compilation.Gate)
+        {
+            pathAwareCreator ??= (Func<TSource, TTarget>)Compilation.Compile(
+                MappingBuilder.BuildCreationLambda(typeof(TSource), typeof(TTarget), withPaths: true));
+        }
     }
 
     /// <summary>
@@ -108,7 +130,24 @@ public class FusionMapper<TSource, TTarget>
     /// </summary>
     public static void EnsureProjectorCompiled()
     {
-        projector ??= (Expression<Func<TSource, TTarget>>)MappingBuilder.BuildCreationLambda(typeof(TSource), typeof(TTarget));
+        if (Volatile.Read(ref projector) is not null) return;
+        lock (Compilation.Gate)
+        {
+            projector ??= (Expression<Func<TSource, TTarget>>)MappingBuilder.BuildProjectionLambda(typeof(TSource), typeof(TTarget));
+        }
+    }
+
+    // Only runtime delegates can use block expressions. Keep IQueryable trees provider-friendly.
+    private static class Compilation
+    {
+#if NET9_0_OR_GREATER
+        internal static readonly Lock Gate = new();
+#else
+        internal static readonly object Gate = new();
+#endif
+
+        internal static Delegate Compile(LambdaExpression lambda) =>
+            ((LambdaExpression)new NullGuardVisitor().Visit(lambda)).Compile();
     }
 
     // TryMap компилирует отдельный делегат с атрибуцией путей: Map и Project остаются без

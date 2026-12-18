@@ -14,6 +14,7 @@ public class ProjectionBenchmark
 {
     private IQueryable<SimpleSource> _sourceQuery = null!;
     private IMapper _autoMapper = null!;
+    private readonly MapperlyMapper _mapperly = new();
 
     [GlobalSetup]
     public void Setup()
@@ -62,5 +63,6 @@ public class ProjectionBenchmark
         return [.. _sourceQuery.ProjectTo<SimpleDestination>(_autoMapper.ConfigurationProvider)];
     }
 
-    // Mapperly не имеет встроенной проекции через IQueryable, поэтому мы пропускаем его.
+    [Benchmark]
+    public List<SimpleDestination> MapperlyProjection() => [.. _mapperly.Project(_sourceQuery)];
 }

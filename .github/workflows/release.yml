@@ -46,6 +46,7 @@ jobs:
       - name: Test with interceptors
         run: |
           dotnet test tests/FusionMapper.Tests/FusionMapper.Tests.csproj -c Release
+          dotnet test --project tests/FusionMapper.EFCore.Tests -c Release
           dotnet test tests/FusionMapper.SourceGenerator.Tests/FusionMapper.SourceGenerator.Tests.csproj -c Release
 
       - name: Test without interceptors (runtime fallback)
@@ -68,6 +69,14 @@ jobs:
           dotnet pack src/FusionMapper/FusionMapper.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
           dotnet pack src/FusionMapper.Testing/FusionMapper.Testing.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
           dotnet pack tools/FusionMapper.Migration/FusionMapper.Migration.csproj -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts
+
+      - name: Verify direct EF Core projections from the packed library
+        env:
+          FusionMapperSmokePackage: ${{ steps.version.outputs.version }}
+          RestoreAdditionalProjectSources: ${{ github.workspace }}/artifacts
+        run: |
+          dotnet publish samples/FusionMapper.EFCore.AotSmoke -c Release -r linux-x64 -o artifacts/ef-native
+          artifacts/ef-native/FusionMapper.EFCore.AotSmoke
 
       # Get a short-lived NuGet API key
       - name: NuGet login (OIDC → temp API key)

@@ -43,7 +43,7 @@ projects listed under "Projects needing FusionMapper package", then build and te
   "generatedNamespace": "FusionMapper.Migration.Generated",
   "generatedClassName": "FusionConversions",
   "conversionFileName": "FusionConversions.g.cs",
-  "fusionMapperPackageVersion": "1.2.0",
+  "fusionMapperPackageVersion": "1.3.0",
   "suppressUnmappedWarnings": true,
   "extensions": [                         // repo-specific AutoMapper extension methods
     { "method": "ForAllOtherMembers", "effect": "Whitelist" },

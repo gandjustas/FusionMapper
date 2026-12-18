@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsPublishable>true</IsPublishable>
+    <PublishAot>true</PublishAot>
+    <FusionMapperPrecompileQueries>true</FusionMapperPrecompileQueries>
+    <!-- EF 11 package summaries and its optional Spatialite/DependencyModel loader.
+         Keep individual trim and dynamic-code warnings in application code fatal. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053;IL3002</WarningsNotAsErrors>
+    <IlcTreatWarningsAsErrors>true</IlcTreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TrimmerSingleWarn>true</TrimmerSingleWarn>
+    <EnableFusionMapperInterceptor>true</EnableFusionMapperInterceptor>
+    <InterceptorsPreviewNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsPreviewNamespaces);FusionMapper.SourceGenerator;Microsoft.EntityFrameworkCore.GeneratedInterceptors</InterceptorsPreviewNamespaces>
+    <InterceptorsNamespaces Condition="EnableFusionMapperInterceptor!='false'">$(InterceptorsNamespaces);FusionMapper.SourceGenerator;Microsoft.EntityFrameworkCore.GeneratedInterceptors</InterceptorsNamespaces>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(FusionMapperSmokePackage)' == ''">
+    <CompilerVisibleProperty Include="EnableFusionMapperInterceptor" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(FusionMapperSmokePackage)' == ''">
+    <ProjectReference Include="../../src/FusionMapper/FusionMapper.csproj" />
+    <ProjectReference Include="../../src/FusionMapper.EFCore.Build/FusionMapper.EFCore.Build.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot" />
+    <ProjectReference Include="../../src/FusionMapper.SourceGenerator/FusionMapper.SourceGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(FusionMapperSmokePackage)' != ''">
+    <PackageReference Include="FusionMapper" Version="$(FusionMapperSmokePackage)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Analyzers" Version="11.0.1" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.1" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="11.0.1" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tasks" Version="11.0.1" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ThirdPartyLicense Include="SQLite" Hash="1NySNHI6uw7kzq7h94NzMg" />
+  </ItemGroup>
+
+  <Import Project="../../src/FusionMapper.EFCore.Build/FusionMapper.EFCore.targets" Condition="'$(FusionMapperSmokePackage)' == ''" />
+
+</Project>

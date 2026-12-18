@@ -18,7 +18,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>fusion-migrate</ToolCommandName>
     <PackageId>FusionMapper.Migration</PackageId>
-    <VersionPrefix>1.2.0</VersionPrefix>
+    <VersionPrefix>1.3.0</VersionPrefix>
     <Authors>gandjustas</Authors>
     <ProductName>FusionMapper.Migration</ProductName>
     <Copyright>Copyright (c) gandjustas</Copyright>
